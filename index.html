@@ -9,6 +9,7 @@
 <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
 <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
 <script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html-docx-js@0.3.1/dist/html-docx.js"></script>
 
@@ -43,10 +44,7 @@
   }
 
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-  @media (max-width: 860px) {
-    .grid-2, .grid-3 { grid-template-columns: 1fr; }
-  }
+  @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } }
 
   .panel {
     background: #161b22; border: 1px solid #30363d; border-radius: 12px;
@@ -60,7 +58,7 @@
     width: 100%; background: #0d1117; border: 1px solid #30363d; color: #e6edf3;
     padding: 8px 10px; border-radius: 6px; font-size: 13px; font-family: inherit;
   }
-  .textarea { resize: vertical; min-height: 90px; line-height: 1.5; }
+  .textarea { resize: vertical; min-height: 80px; line-height: 1.45; }
   .input:focus, .textarea:focus, .select:focus { outline: none; border-color: #58a6ff; }
 
   .btn {
@@ -76,6 +74,8 @@
   .btn.blue:hover:not(:disabled) { background: #388bfd; }
   .btn.amber { background: #9e6a03; color: #fff; border-color: #9e6a03; }
   .btn.amber:hover:not(:disabled) { background: #b87b06; }
+  .btn.purple { background: #6e40c9; color: #fff; border-color: #6e40c9; }
+  .btn.purple:hover:not(:disabled) { background: #8957e5; }
 
   .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 
@@ -102,7 +102,6 @@
   }
   .rule-badge.ok { background: #238636; }
   .rule-badge.warn { background: #9e6a03; }
-  .rule-badge.err { background: #da3633; }
 
   .warning-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
   .warning-item {
@@ -121,7 +120,6 @@
   .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .field-grid .full { grid-column: 1 / -1; }
 
-  /* A4 Preview */
   .preview-wrap {
     background: #21262d; padding: 20px; border-radius: 12px;
     overflow-x: auto; display: flex; justify-content: center;
@@ -130,25 +128,40 @@
     background: #ffffff; color: #000000;
     width: 210mm; min-height: 297mm;
     box-shadow: 0 8px 32px rgba(0,0,0,0.5);
-    padding: 20mm 15mm 20mm 30mm; /* верх 2, право 1.5, низ 2, лево 3 */
     box-sizing: border-box;
     position: relative;
   }
   .paper h1.doc-title {
     text-align: center; font-weight: bold; margin: 0 0 8px 0; line-height: 1.3;
   }
-  .paper .doc-authors { text-align: center; margin-bottom: 4px; }
+  .paper .doc-meta-top {
+    display: flex; justify-content: space-between; font-size: 0.9em; margin-bottom: 8px;
+  }
+  .paper .doc-authors { text-align: center; margin-bottom: 4px; font-weight: bold; }
   .paper .doc-affil { text-align: center; margin-bottom: 10px; font-style: italic; }
-  .paper .doc-udc { text-align: left; margin-bottom: 8px; font-weight: bold; }
+  .paper .doc-udc { text-align: right; margin-bottom: 6px; font-weight: bold; }
   .paper .doc-abstract { margin-bottom: 8px; }
   .paper .doc-keywords { margin-bottom: 12px; }
+  .paper .doc-citation { font-size: 0.92em; margin-bottom: 12px; }
+  .paper .doc-en-block { margin-bottom: 16px; }
   .paper .doc-body p {
-    text-indent: 1.25cm;
     margin: 0 0 6px 0;
     text-align: justify;
   }
+  .paper .doc-body p.heading {
+    text-indent: 0; font-weight: bold; text-align: center; margin-top: 12px; margin-bottom: 6px;
+  }
+  .paper .doc-body p.list-item {
+    text-indent: 0; margin-left: 1cm;
+  }
   .paper .doc-refs { margin-top: 16px; border-top: 1px solid #ccc; padding-top: 8px; }
-  .paper .doc-refs p { text-indent: 0; margin-bottom: 4px; }
+  .paper .doc-refs p { text-indent: 0; margin-bottom: 4px; text-align: left; }
+  .paper .footnotes-block {
+    margin-top: 20px; padding-top: 8px; border-top: 1px solid #999;
+    text-align: left;
+  }
+  .paper .footnotes-block .fn-item { margin-bottom: 4px; text-indent: 0; }
+  .paper sup.fn-ref { font-size: 0.75em; color: #1f6feb; }
 
   .missing-inline {
     background: #fecaca !important; color: #991b1b !important;
@@ -158,15 +171,15 @@
     background: #fef08a !important; color: #854d0e !important;
     padding: 1px 4px; border-radius: 3px;
   }
-  .paper.has-problems .missing-inline {
-    outline: 2px dashed #dc2626;
-  }
 
-  .table-rules { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12px; }
-  .table-rules th, .table-rules td {
-    border: 1px solid #30363d; padding: 6px 8px; text-align: left;
+  .footnotes-editor {
+    background: #0d1117; border: 1px solid #30363d; border-radius: 8px;
+    padding: 10px; margin-top: 8px;
   }
-  .table-rules th { background: #21262d; color: #8b949e; }
+  .footnote-row { display: flex; gap: 8px; margin-bottom: 6px; align-items: flex-start; }
+  .footnote-num {
+    min-width: 24px; text-align: center; font-weight: 700; color: #58a6ff; padding-top: 8px;
+  }
 
   @media print {
     body { background: #fff !important; }
@@ -184,37 +197,46 @@
 <div id="root"></div>
 <script type="text/babel" data-presets="react">
 /* @jsxRuntime classic */
-const { useState, useMemo, useRef } = React;
+const { useState, useRef } = React;
 
 /* ============================================================
-   ЧТЕНИЕ ФАЙЛОВ (.txt/.md/.docx)
+   ПРЕСЕТ ДЛЯ ЖУРНАЛА «ПРАВОСУДИЕ» (journalsudya.ru)
    ============================================================ */
-async function readFileToText(file) {
-  const name = file.name.toLowerCase();
-  if (name.endsWith('.docx')) {
-    if (!window.mammoth) throw new Error('Библиотека mammoth не загружена');
-    const arrayBuffer = await file.arrayBuffer();
-    const res = await window.mammoth.extractRawText({ arrayBuffer });
-    return (res.value || '').replace(/\r\n/g, '\n');
-  }
-  if (name.endsWith('.doc')) {
-    throw new Error('Старый формат .doc не поддерживается — сохраните файл как .docx или .txt');
-  }
-  return await file.text();
-}
+const PRESET_JUSTICE_TEXT = `- текст набирается в редакторе Microsoft Word, сохраняется с расширением *.doc или *.rtf;
+- шрифт основного текста – Times New Roman, размер (кегль) – 14;
+- шрифт сносок и ссылок – Times New Roman, размер (кегль) – 10;
+- поля: верхнее – 2,5 см, нижнее – 2,0 см, левое – 2,75 см, правое – 2,25 см;
+- стиль – «Обычный» или «Без интервала»;
+- текст выравнивается по ширине страницы;
+- межстрочный интервал (интерлиньяж) – полуторный;
+- абзацный отступ – 1,23 см;
+- нумерация страниц сквозная, арабскими цифрами, по центру верхней части листа, номер на первой странице не проставляется;
+- название статьи набирается строчными буквами;
+- заголовки даются полужирным шрифтом, выравниваются по центру;
+- для десятичного разделения используется запятая;
+- единицы измерения указываются в системе СИ;
+- кавычки – ёлочки (« »), кавычки внутри закавыченного текста – «лапки» (“ ”);
+- в соответствующих случаях используется короткое тире;
+- даты в тексте: 1920 год, 1920-е гг., 1540–1550-е гг., 1 января 2010 г., апрель 2020 года;
+- даты в скобках даются без г.: (1932–1933);
+- сокращения и инициалы даются с принудительным пробелом, например, т. е., т. д., М.Н. Иванов;
+- аббревиатуры расшифровываются при их первом упоминании (например, Уголовный кодекс Российской Федерации, далее – УК РФ);
+- допускается использование римских цифр в следующих случаях: XIX в., Генрих IV и т. п.
+Рисунки, графические изображения, диаграммы, схемы располагаются после текста, который они иллюстрируют. Подписи размещаются под элементами и обозначаются соответствующим образом: Таблица 1, Рисунок 1, Схема 1. Если элемент единственный, то порядковый номер не нужен. Рисунки, диаграммы, схемы выполняются в черно-белом варианте, с использованием при необходимости оттенков серого.`;
 
 /* ============================================================
-   АНАЛИЗ ТРЕБОВАНИЙ ЖУРНАЛА
+   ПРАВИЛА ПО УМОЛЧАНИЮ
    ============================================================ */
 const DEFAULT_RULES = {
   fontFamily: 'Times New Roman',
   fontSize: 14,
+  footnoteFontSize: 10,
   lineSpacing: 1.5,
-  marginLeft: 3.0,
-  marginRight: 1.5,
-  marginTop: 2.0,
+  marginLeft: 2.75,
+  marginRight: 2.25,
+  marginTop: 2.5,
   marginBottom: 2.0,
-  indent: 1.25,
+  indent: 1.23,
   alignment: 'justify',
   citationStyle: 'ГОСТ (квадратные скобки)',
   abstractMin: 150,
@@ -229,213 +251,585 @@ const DEFAULT_RULES = {
   requireAbstract: true,
   requireKeywords: true,
   requireReferences: true,
+  titleLowerCase: true,
+  headingBoldCenter: true,
+  pageNumbers: true,
+  decimalComma: true,
+  quotesRussian: true,
+  shortDash: true,
+  nbspAbbrev: true,
+  authorBlockAlign: 'center',
+  autoTypography: true,
+  includeEnglishBlock: true,
 };
 
+/* ============================================================
+   ЧТЕНИЕ DOCX (JSZIP + XML) С СОХРАНЕНИЕМ СНОСОК
+   ============================================================ */
+function xmlDecode(s) {
+  return String(s || '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'");
+}
+
+async function extractDocx(arrayBuffer) {
+  if (!window.JSZip) throw new Error('JSZip не загружен');
+  const zip = await window.JSZip.loadAsync(arrayBuffer);
+  const docFile = zip.file('word/document.xml');
+  if (!docFile) throw new Error('В DOCX нет word/document.xml');
+  const docXmlText = await docFile.async('string');
+  const parser = new DOMParser();
+  const xmlDoc = parser.parseFromString(docXmlText, 'application/xml');
+  const ns = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+
+  // Сноски
+  const footnotesMap = {};
+  const fnFile = zip.file('word/footnotes.xml');
+  if (fnFile) {
+    const fnXmlText = await fnFile.async('string');
+    const fnXml = parser.parseFromString(fnXmlText, 'application/xml');
+    const fnNodes = fnXml.getElementsByTagNameNS(ns, 'footnote');
+    for (let i = 0; i < fnNodes.length; i++) {
+      const node = fnNodes[i];
+      const id = node.getAttributeNS(ns, 'id') || node.getAttribute('w:id');
+      const type = node.getAttributeNS(ns, 'type') || node.getAttribute('w:type');
+      if (!id || type === 'separator' || type === 'continuationSeparator' || id === '-1' || id === '0') continue;
+      let text = '';
+      const tNodes = node.getElementsByTagNameNS(ns, 't');
+      for (let j = 0; j < tNodes.length; j++) text += tNodes[j].textContent || '';
+      footnotesMap[id] = text.trim();
+    }
+  }
+
+  // Концевые сноски
+  const endnotesMap = {};
+  const enFile = zip.file('word/endnotes.xml');
+  if (enFile) {
+    const enXmlText = await enFile.async('string');
+    const enXml = parser.parseFromString(enXmlText, 'application/xml');
+    const enNodes = enXml.getElementsByTagNameNS(ns, 'endnote');
+    for (let i = 0; i < enNodes.length; i++) {
+      const node = enNodes[i];
+      const id = node.getAttributeNS(ns, 'id') || node.getAttribute('w:id');
+      const type = node.getAttributeNS(ns, 'type') || node.getAttribute('w:type');
+      if (!id || type === 'separator' || type === 'continuationSeparator' || id === '-1' || id === '0') continue;
+      let text = '';
+      const tNodes = node.getElementsByTagNameNS(ns, 't');
+      for (let j = 0; j < tNodes.length; j++) text += tNodes[j].textContent || '';
+      endnotesMap[id] = text.trim();
+    }
+  }
+
+  // Тело документа
+  const body = xmlDoc.getElementsByTagNameNS(ns, 'body')[0] || xmlDoc.documentElement;
+  const blocks = [];
+  const children = body.childNodes;
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i];
+    if (child.localName === 'p') {
+      let pText = '';
+      const runs = child.getElementsByTagNameNS(ns, 'r');
+      for (let r = 0; r < runs.length; r++) {
+        const run = runs[r];
+        const rcList = run.childNodes;
+        for (let c = 0; c < rcList.length; c++) {
+          const rc = rcList[c];
+          if (rc.localName === 't') {
+            pText += rc.textContent || '';
+          } else if (rc.localName === 'tab') {
+            pText += '\t';
+          } else if (rc.localName === 'br') {
+            const brType = rc.getAttributeNS(ns, 'type') || rc.getAttribute('w:type');
+            pText += brType === 'page' ? '\n[PAGEBREAK]\n' : '\n';
+          } else if (rc.localName === 'footnoteReference') {
+            const fid = rc.getAttributeNS(ns, 'id') || rc.getAttribute('w:id');
+            pText += `{{FN:${fid}}}`;
+          } else if (rc.localName === 'endnoteReference') {
+            const eid = rc.getAttributeNS(ns, 'id') || rc.getAttribute('w:id');
+            pText += `{{EN:${eid}}}`;
+          } else if (rc.localName === 'drawing' || rc.localName === 'pict') {
+            pText += '[РИСУНОК]';
+          }
+        }
+      }
+      // Гиперссылки могут содержать runs, getElementsByTagNameNS их уже захватил
+      blocks.push(pText);
+    } else if (child.localName === 'tbl') {
+      const rows = child.getElementsByTagNameNS(ns, 'tr');
+      const rowLines = [];
+      for (let r = 0; r < rows.length; r++) {
+        const cells = rows[r].getElementsByTagNameNS(ns, 'tc');
+        const cellTexts = [];
+        for (let c = 0; c < cells.length; c++) {
+          let ct = '';
+          const ts = cells[c].getElementsByTagNameNS(ns, 't');
+          for (let k = 0; k < ts.length; k++) ct += ts[k].textContent || '';
+          cellTexts.push(ct.trim());
+        }
+        rowLines.push(cellTexts.join(' | '));
+      }
+      if (rowLines.length) blocks.push(rowLines.join('\n'));
+    }
+  }
+
+  // Сливаем пустые абзацы разумно (сохраняем один пустой как разделитель)
+  const rawText = blocks.join('\n').replace(/\n{3,}/g, '\n\n');
+  return { rawText, footnotesMap, endnotesMap };
+}
+
+function parsePlainTextFootnotes(text) {
+  const footnotesMap = {};
+  const rawLines = (text || '').replace(/\r\n/g, '\n').split('\n');
+  const out = [];
+  for (let line of rawLines) {
+    const l = line.trim();
+    const fnDef = l.match(/^\\?\(\s*\^\{\s*(\d+)\s*\}\s*\)\s+(.+)$/);
+    if (fnDef) {
+      footnotesMap[fnDef[1]] = fnDef[2].trim();
+      continue;
+    }
+    const fnDef2 = l.match(/^\[\^(\d+)\]:\s*(.+)$/);
+    if (fnDef2) {
+      footnotesMap[fnDef2[1]] = fnDef2[2].trim();
+      continue;
+    }
+    if (/^=====\s*Page\s+\d+\s*=====$/i.test(l)) {
+      out.push('');
+      continue;
+    }
+    out.push(line);
+  }
+  return { text: out.join('\n'), footnotesMap };
+}
+
+async function readAnyFile(file) {
+  const name = file.name.toLowerCase();
+  if (name.endsWith('.docx')) {
+    const buf = await file.arrayBuffer();
+    const res = await extractDocx(buf);
+    return { text: res.rawText, footnotesMap: res.footnotesMap, fileName: file.name };
+  }
+  if (name.endsWith('.doc')) {
+    throw new Error('Старый формат .doc не поддерживается — сохраните файл как .docx или .txt/.rtf');
+  }
+  const text = await file.text();
+  const parsed = parsePlainTextFootnotes(text);
+  return { text: parsed.text, footnotesMap: parsed.footnotesMap, fileName: file.name };
+}
+
+/* ============================================================
+   АНАЛИЗ ТРЕБОВАНИЙ
+   ============================================================ */
 function parseRequirements(text, journalName, sampleText) {
-  const combined = `${journalName || ''}\n${text || ''}\n${sampleText || ''}`;
+  const raw = `${journalName || ''}\n${text || ''}\n${sampleText || ''}`;
+  const combined = raw
+    .replace(/\u00A0/g, ' ')
+    .replace(/[–—−]/g, '-')
+    .replace(/\s+/g, ' ');
+
   const rules = { ...DEFAULT_RULES };
   const notes = [];
 
-  // Шрифт
-  const fontMatch = combined.match(/(Times New Roman|Arial|Calibri|Georgia|Cambria|PT Serif|Minion Pro)/i);
-  if (fontMatch) {
-    rules.fontFamily = fontMatch[1];
-    notes.push('Шрифт: ' + rules.fontFamily);
-  }
-
-  // Кегль
-  const sizeMatch = combined.match(/(\d{1,2})\s*(?:пт|pt|кегл|кегля|размер шрифта)/i)
-    || combined.match(/шрифт[^.\n]{0,40}(\d{1,2})/i);
-  if (sizeMatch) {
-    const s = parseInt(sizeMatch[1], 10);
-    if (s >= 8 && s <= 20) {
-      rules.fontSize = s;
-      notes.push('Кегль: ' + s + ' pt');
+  // Основной шрифт и кегль
+  const mainFontMatch = combined.match(/шрифт\s+основного\s+текста[^.\n]*?(Times New Roman|Arial|Calibri|Georgia|Cambria|PT Serif|Minion Pro)[^.\n]*?(?:размер|кегль)?[^.\n]*?(\d{1,2})/i);
+  if (mainFontMatch) {
+    rules.fontFamily = mainFontMatch[1];
+    rules.fontSize = parseInt(mainFontMatch[2], 10);
+    notes.push(`Шрифт основного текста: ${rules.fontFamily}, ${rules.fontSize} pt`);
+  } else {
+    const fMatch = combined.match(/(Times New Roman|Arial|Calibri|Georgia|Cambria|PT Serif|Minion Pro)[^.\n]{0,30}?(\d{1,2})/i);
+    if (fMatch) {
+      rules.fontFamily = fMatch[1];
+      rules.fontSize = parseInt(fMatch[2], 10);
+      notes.push(`Шрифт: ${rules.fontFamily}, ${rules.fontSize} pt`);
     }
   }
 
-  // Интервал
-  if (/полуторн|1[,.]5/i.test(combined)) {
-    rules.lineSpacing = 1.5;
-    notes.push('Интервал: полуторный (1.5)');
-  } else if (/двойн|2[,.]0/i.test(combined)) {
-    rules.lineSpacing = 2.0;
-    notes.push('Интервал: двойной (2.0)');
-  } else if (/одинарн|1[,.]0/i.test(combined)) {
-    rules.lineSpacing = 1.0;
-    notes.push('Интервал: одинарный (1.0)');
+  // Шрифт сносок
+  const fnMatch = combined.match(/шрифт\s+сносок[^.\n]*?(?:размер|кегль)?[^.\n]*?(\d{1,2})/i);
+  if (fnMatch) {
+    rules.footnoteFontSize = parseInt(fnMatch[1], 10);
+    notes.push(`Шрифт сносок: ${rules.footnoteFontSize} pt`);
   }
 
   // Поля
-  const leftMatch = combined.match(/(?:левое|слева|left)[^.\n]{0,25}(\d+(?:[,.]\d+)?)\s*(?:см|cm)/i);
-  const rightMatch = combined.match(/(?:правое|справа|right)[^.\n]{0,25}(\d+(?:[,.]\d+)?)\s*(?:см|cm)/i);
-  const topMatch = combined.match(/(?:верхнее|сверху|top)[^.\n]{0,25}(\d+(?:[,.]\d+)?)\s*(?:см|cm)/i);
-  const bottomMatch = combined.match(/(?:нижнее|снизу|bottom)[^.\n]{0,25}(\d+(?:[,.]\d+)?)\s*(?:см|cm)/i);
-
-  if (leftMatch) { rules.marginLeft = parseFloat(leftMatch[1].replace(',', '.')); notes.push('Поле левое: ' + rules.marginLeft + ' см'); }
-  if (rightMatch) { rules.marginRight = parseFloat(rightMatch[1].replace(',', '.')); notes.push('Поле правое: ' + rules.marginRight + ' см'); }
-  if (topMatch) { rules.marginTop = parseFloat(topMatch[1].replace(',', '.')); notes.push('Поле верхнее: ' + rules.marginTop + ' см'); }
-  if (bottomMatch) { rules.marginBottom = parseFloat(bottomMatch[1].replace(',', '.')); notes.push('Поле нижнее: ' + rules.marginBottom + ' см'); }
+  const marginsBlockMatch = combined.match(/поля?\s*[:\-]?([^.\n]{0,180})/i);
+  if (marginsBlockMatch) {
+    const mb = marginsBlockMatch[1];
+    const top = mb.match(/(?:верхнее|сверху)[^0-9]{0,15}(\d+(?:[,.]\d+)?)/i);
+    const bottom = mb.match(/(?:нижнее|снизу)[^0-9]{0,15}(\d+(?:[,.]\d+)?)/i);
+    const left = mb.match(/(?:левое|слева)[^0-9]{0,15}(\d+(?:[,.]\d+)?)/i);
+    const right = mb.match(/(?:правое|справа)[^0-9]{0,15}(\d+(?:[,.]\d+)?)/i);
+    if (top) { rules.marginTop = parseFloat(top[1].replace(',', '.')); notes.push(`Поле верхнее: ${rules.marginTop} см`); }
+    if (bottom) { rules.marginBottom = parseFloat(bottom[1].replace(',', '.')); notes.push(`Поле нижнее: ${rules.marginBottom} см`); }
+    if (left) { rules.marginLeft = parseFloat(left[1].replace(',', '.')); notes.push(`Поле левое: ${rules.marginLeft} см`); }
+    if (right) { rules.marginRight = parseFloat(right[1].replace(',', '.')); notes.push(`Поле правое: ${rules.marginRight} см`); }
+  }
 
   // Абзацный отступ
-  const indentMatch = combined.match(/(?:абзацн[а-я]*\s*отступ|отступ\s*первой\s*строки|красная\s*строка)[^.\n]{0,25}(\d+(?:[,.]\d+)?)\s*(?:см)/i);
-  if (indentMatch) {
-    rules.indent = parseFloat(indentMatch[1].replace(',', '.'));
-    notes.push('Отступ абзаца: ' + rules.indent + ' см');
+  const indentM = combined.match(/абзацн[а-я]*\s*отступ[^0-9]{0,20}(\d+(?:[,.]\d+)?)\s*(?:см|cm)?/i);
+  if (indentM) {
+    rules.indent = parseFloat(indentM[1].replace(',', '.'));
+    notes.push(`Абзацный отступ: ${rules.indent} см`);
   }
 
-  // Аннотация: объём
-  const absMatch = combined.match(/аннотац[а-я]*[^.\n]{0,100}?(\d{2,4})\s*(?:[-–—]\s*(\d{2,4}))?\s*слов/i);
-  if (absMatch) {
-    const a = parseInt(absMatch[1], 10);
-    const b = absMatch[2] ? parseInt(absMatch[2], 10) : null;
-    if (b && b > a) {
-      rules.abstractMin = a;
-      rules.abstractMax = b;
-    } else {
-      rules.abstractMax = a;
-    }
+  // Интервал
+  if (/полуторн/i.test(combined)) { rules.lineSpacing = 1.5; notes.push('Интервал: полуторный'); }
+  else if (/двойн/i.test(combined)) { rules.lineSpacing = 2.0; notes.push('Интервал: двойной'); }
+  else if (/одинарн/i.test(combined)) { rules.lineSpacing = 1.0; notes.push('Интервал: одинарный'); }
+
+  // Выравнивание
+  if (/по\s+ширине/i.test(combined)) { rules.alignment = 'justify'; notes.push('Выравнивание: по ширине'); }
+
+  // Нумерация страниц
+  if (/нумерац[а-я]*\s+страниц/i.test(combined)) {
+    rules.pageNumbers = true;
+    notes.push('Нумерация страниц: вверху по центру, кроме 1-й');
+  }
+
+  // Строчные в названии
+  if (/название\s+статьи[^.\n]*строчн/i.test(combined)) {
+    rules.titleLowerCase = true;
+    notes.push('Название статьи: строчными буквами');
+  }
+
+  // Заголовки
+  if (/заголовки[^.\n]*полужирн/i.test(combined) || /заголовки[^.\n]*по\s+центру/i.test(combined)) {
+    rules.headingBoldCenter = true;
+    notes.push('Заголовки: полужирные, по центру');
+  }
+
+  // Типографика
+  if (/десятичн[а-я]*\s+разделен[а-я]*[^.\n]*запят/i.test(combined)) {
+    rules.decimalComma = true;
+    notes.push('Десятичный разделитель: запятая');
+  }
+  if (/кавычки[^.\n]*ёлочк/i.test(combined)) {
+    rules.quotesRussian = true;
+    notes.push('Кавычки: ёлочки (« »), вложенные — “ ”');
+  }
+  if (/коротк[а-я]*\s+тире/i.test(combined)) {
+    rules.shortDash = true;
+    notes.push('Тире: короткое (–)');
+  }
+  if (/принудительн[а-я]*\s+пробел/i.test(combined)) {
+    rules.nbspAbbrev = true;
+    notes.push('Сокращения/инициалы: неразрывный пробел');
+  }
+
+  // Аннотация / ключевые слова
+  const absM = combined.match(/аннотац[а-я]*[^0-9]{0,80}?(\d{2,4})\s*-\s*(\d{2,4})/i);
+  if (absM) {
+    rules.abstractMin = parseInt(absM[1], 10);
+    rules.abstractMax = parseInt(absM[2], 10);
     notes.push(`Аннотация: ${rules.abstractMin}–${rules.abstractMax} слов`);
   }
-
-  // Ключевые слова
-  const kwMatch = combined.match(/ключев[а-я]*\s*слов[а-я]*[^.\n]{0,80}?(\d{1,2})\s*(?:[-–—]\s*(\d{1,2}))?/i);
-  if (kwMatch) {
-    const a = parseInt(kwMatch[1], 10);
-    const b = kwMatch[2] ? parseInt(kwMatch[2], 10) : null;
-    if (b && b > a) {
-      rules.keywordsMin = a;
-      rules.keywordsMax = b;
-    } else {
-      rules.keywordsMax = a;
-    }
+  const kwM = combined.match(/ключев[а-я]*\s*слов[а-я]*[^0-9]{0,80}?(\d{1,2})\s*-\s*(\d{1,2})/i);
+  if (kwM) {
+    rules.keywordsMin = parseInt(kwM[1], 10);
+    rules.keywordsMax = parseInt(kwM[2], 10);
     notes.push(`Ключевые слова: ${rules.keywordsMin}–${rules.keywordsMax}`);
   }
-
-  // Стиль цитирования
-  if (/ГОСТ/i.test(combined)) {
-    rules.citationStyle = 'ГОСТ (квадратные скобки)';
-    notes.push('Цитирование: ГОСТ');
-  } else if (/APA/i.test(combined)) {
-    rules.citationStyle = 'APA';
-    notes.push('Цитирование: APA');
-  } else if (/Vancouver|Ванкувер/i.test(combined)) {
-    rules.citationStyle = 'Vancouver';
-    notes.push('Цитирование: Vancouver');
-  }
-
-  // Обязательные элементы
-  if (/УДК|UDC/i.test(combined)) rules.requireUdc = true;
-  if (/аннотац/i.test(combined)) rules.requireAbstract = true;
-  if (/ключев[а-я]*\s*слов/i.test(combined)) rules.requireKeywords = true;
-  if (/список\s*литературы|библиограф/i.test(combined)) rules.requireReferences = true;
-  if (/e-?mail|электронн[а-я]*\s*почт|контакт/i.test(combined)) rules.requireEmail = true;
 
   return { rules, notes };
 }
 
 /* ============================================================
-   РАЗБОР СТАТЬИ НА БЛОКИ
+   ТИПОГРАФИКА
    ============================================================ */
-function parseArticle(rawText) {
-  const text = (rawText || '').replace(/\r\n/g, '\n').trim();
-  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+function applyTypography(text, rules) {
+  if (!text) return '';
+  let s = String(text);
+  const protectedArr = [];
+  s = s.replace(/(https?:\/\/[^\s]+|doi:\s*[^\s]+|DOI:\s*[^\s]+|УДК\s*[\d.\-]+)/gi, (m) => {
+    protectedArr.push(m);
+    return `___PROT_${protectedArr.length - 1}___`;
+  });
 
-  const result = {
-    udc: '',
-    title: '',
-    authors: '',
-    affiliation: '',
-    email: '',
-    abstract: '',
-    keywords: '',
-    body: '',
-    references: '',
-  };
-
-  let idx = 0;
-
-  // 1. УДК
-  if (idx < lines.length && /^(?:УДК|UDC)\s*[:.-]?\s*/i.test(lines[idx])) {
-    result.udc = lines[idx].replace(/^(?:УДК|UDC)\s*[:.-]?\s*/i, '').trim();
-    idx++;
+  if (rules.decimalComma) {
+    s = s.replace(/(\d+)\.(\d+)/g, '$1,$2');
+  }
+  if (rules.shortDash) {
+    s = s.replace(/ - /g, ' – ');
+  }
+  if (rules.quotesRussian) {
+    let open = true;
+    s = s.replace(/"/g, () => {
+      const ch = open ? '«' : '»';
+      open = !open;
+      return ch;
+    });
+  }
+  if (rules.nbspAbbrev) {
+    s = s.replace(/\bт\.\s*е\./g, 'т.\u00A0е.')
+         .replace(/\bт\.\s*д\./g, 'т.\u00A0д.')
+         .replace(/\bт\.\s*п\./g, 'т.\u00A0п.')
+         .replace(/([А-ЯЁ])\.\s*([А-ЯЁ])\./g, '$1.\u00A0$2.\u00A0');
   }
 
-  // 2. Заголовок: берём следующую строку, если она достаточно длинная, либо первые 1-2 строки до авторов/аннотации
-  const stopWords = /^(аннотация|abstract|ключевые слова|keywords)/i;
-  const titleLines = [];
-  while (idx < lines.length && !stopWords.test(lines[idx]) && titleLines.length < 2) {
-    // эвристика: если строка содержит email или "Аннотация" — стоп
-    if (/@/.test(lines[idx])) break;
-    titleLines.push(lines[idx]);
-    idx++;
-    // если уже взяли строку и она длиннее 25 символов — обычно это заголовок
-    if (titleLines.length === 1 && lines[idx - 1].length > 25) break;
-  }
-  result.title = titleLines.join(' ').trim();
-
-  // 3. Авторы и аффилиация до аннотации
-  const preAbstract = [];
-  while (idx < lines.length && !stopWords.test(lines[idx])) {
-    preAbstract.push(lines[idx]);
-    idx++;
-  }
-
-  const authorLines = [];
-  const affilLines = [];
-  for (const l of preAbstract) {
-    const m = l.match(/[\w.+-]+@[\w-]+\.[\w.-]+/);
-    if (m) result.email = m[0];
-    if (/университет|институт|академия|кафедра|филиал|суд|ргуп|вуз|организац/i.test(l) && !/^[А-ЯЁ][а-яё]+\s+[А-ЯЁ]\./.test(l)) {
-      affilLines.push(l);
-    } else {
-      authorLines.push(l);
-    }
-  }
-  result.authors = authorLines.join('; ').replace(/;$/, '');
-  result.affiliation = affilLines.join(' ');
-
-  // 4. Аннотация
-  if (idx < lines.length && /^(?:аннотация|abstract)\s*[:.-]?/i.test(lines[idx])) {
-    result.abstract = lines[idx].replace(/^(?:аннотация|abstract)\s*[:.-]?\s*/i, '').trim();
-    idx++;
-    while (idx < lines.length && !/^(?:ключевые слова|keywords|введение|introduction)/i.test(lines[idx])) {
-      // если встретили пустую или очень короткую строку-заголовок
-      result.abstract += ' ' + lines[idx];
-      idx++;
-      if (result.abstract.length > 2000) break;
-    }
-  }
-
-  // 5. Ключевые слова
-  if (idx < lines.length && /^(?:ключевые слова|keywords)\s*[:.-]?/i.test(lines[idx])) {
-    result.keywords = lines[idx].replace(/^(?:ключевые слова|keywords)\s*[:.-]?\s*/i, '').trim();
-    idx++;
-    while (idx < lines.length && /^(?:введение|introduction|основная часть)/i.test(lines[idx]) === false && lines[idx].length < 120 && /[,;]/.test(lines[idx])) {
-      result.keywords += ' ' + lines[idx];
-      idx++;
-    }
-  }
-
-  // 6. Список литературы (ищем с конца или по заголовку)
-  const refHeadingIdx = lines.findIndex((l, i) => i >= idx && /^(?:список\s+литературы|библиографический\s+список|references|литература)\s*[:.-]?/i.test(l));
-  if (refHeadingIdx !== -1) {
-    result.references = lines.slice(refHeadingIdx + 1).join('\n').trim();
-    result.body = lines.slice(idx, refHeadingIdx).join('\n').trim();
-  } else {
-    result.body = lines.slice(idx).join('\n').trim();
-  }
-
-  // Если заголовок не распознан — берём первую строку тела
-  if (!result.title && lines.length > 0) {
-    result.title = lines[0];
-  }
-
-  return result;
+  protectedArr.forEach((val, idx) => {
+    s = s.replace(`___PROT_${idx}___`, val);
+  });
+  return s;
 }
 
 /* ============================================================
-   ПРОВЕРКА СООТВЕТСТВИЯ И ФОРМИРОВАНИЕ ЗАМЕЧАНИЙ
+   РАЗБОР СТРУКТУРЫ СТАТЬИ (С УЧЁТОМ РУБРИК, УДК, АНГЛ. БЛОКА, СНОСОК)
+   ============================================================ */
+function parseArticleSmart(rawText, footnotesMapInput) {
+  const footnotesMap = { ...(footnotesMapInput || {}) };
+  let text = (rawText || '').replace(/\r\n/g, '\n').replace(/\u00A0/g, ' ');
+  text = text.replace(/=====\s*Page\s+\d+\s*=====/gi, '\n');
+  const rawLines = text.split('\n');
+  const lines = [];
+
+  for (const rawLine of rawLines) {
+    let l = rawLine.trim();
+    // Определения сносок из текста
+    const fnDef = l.match(/^\\?\(\s*\^\{\s*(\d+)\s*\}\s*\)\s+(.+)$/);
+    if (fnDef) {
+      footnotesMap[fnDef[1]] = fnDef[2].trim();
+      continue;
+    }
+    const fnDef2 = l.match(/^\[\^(\d+)\]:\s*(.+)$/);
+    if (fnDef2) {
+      footnotesMap[fnDef2[1]] = fnDef2[2].trim();
+      continue;
+    }
+    if (/^\d{1,3}$/.test(l)) continue; // номера страниц
+    if (!l) { lines.push(''); continue; }
+
+    // Инлайн-сноски \( ^{N} \)
+    l = l.replace(/\\?\(\s*\^\{\s*(\d+)\s*\}\s*\)/g, (m, id) => `{{FN:${id}}}`);
+    // Юникод-надстрочные ¹²³...
+    const supMap = {'¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'6','⁷':'7','⁸':'8','⁹':'9','⁰':'0'};
+    l = l.replace(/([¹²³⁴⁵⁶⁷⁸⁹⁰]+)/g, (m) => {
+      const digits = m.split('').map(ch => supMap[ch] || ch).join('');
+      return `{{FN:${digits}}}`;
+    });
+    lines.push(l);
+  }
+
+  const findIdx = (re) => {
+    for (let i = 0; i < lines.length; i++) if (re.test(lines[i])) return i;
+    return -1;
+  };
+
+  const idxAbstractRu = findIdx(/^Аннотация\b/i);
+  const idxKeywordsRu = findIdx(/^Ключевые\s+слова\b/i);
+  const idxCitationRu = findIdx(/^Для\s+цитирования\b/i);
+  const idxOriginalEn = findIdx(/^Original\s+article\b/i);
+  const idxTitleEn = findIdx(/^Заголовок\s+на\s+англ/i);
+  const idxAffilEn = findIdx(/^Место\s+работы\s+на\s+англ/i);
+  const idxAbstractEn = findIdx(/^Abstract\b/i);
+  const idxKeywordsEn = findIdx(/^Keywords\b/i);
+  const idxCitationEn = findIdx(/^For\s+citation\b/i);
+  const idxReferences = findIdx(/^(?:Список\s+литературы|Литература|References|Библиографический\s+список)\b/i);
+
+  const headerEnd = idxAbstractRu > 0 ? idxAbstractRu : Math.min(lines.length, 30);
+  const headerText = lines.slice(0, headerEnd).join('\n');
+
+  const udcMatch = headerText.match(/(?:УДК|UDC)\s*[:.\-]?\s*([0-9][0-9A-Za-z.:\-/]*)/i);
+  const udc = udcMatch ? udcMatch[1].replace(/[.,;]+$/, '') : '';
+
+  const doiMatch = headerText.match(/DOI\s*[:.\-]?\s*([^\s,;]+)/i);
+  const doi = doiMatch ? doiMatch[1].replace(/[.,;]+$/, '') : '';
+
+  let rubric = '';
+  const rubricMatch = headerText.match(/Рубрика\s*[:.\-]?\s*([^\n]+?)(?=\s+УДК|\s+DOI|$)/i);
+  if (rubricMatch) rubric = rubricMatch[1].trim();
+
+  let articleType = '';
+  const typeMatch = headerText.match(/(Научная\s+статья|Обзорная\s+статья|Краткое\s+сообщение|Рецензия)/i);
+  if (typeMatch) articleType = typeMatch[1];
+
+  // Заголовок RU
+  let title = '';
+  let titleLineIdx = -1;
+  for (let i = 0; i < Math.min(lines.length, headerEnd); i++) {
+    const m = lines[i].match(/^Заголовок\s*[:.\-]?\s*(.+)$/i);
+    if (m && !/на\s+англ/i.test(lines[i])) {
+      title = m[1].trim();
+      titleLineIdx = i;
+      break;
+    }
+  }
+  if (!title) {
+    const sciIdx = findIdx(/^Научная\s+статья\b/i);
+    if (sciIdx !== -1 && sciIdx + 1 < lines.length) {
+      title = lines[sciIdx + 1].trim();
+      titleLineIdx = sciIdx + 1;
+    }
+  }
+
+  // Авторы и организация RU
+  let authors = '';
+  let affiliation = '';
+  let email = '';
+  let orcid = '';
+  const blockEnd = idxAbstractRu > 0 ? idxAbstractRu : (idxKeywordsRu > 0 ? idxKeywordsRu : headerEnd);
+  if (titleLineIdx >= 0) {
+    const candidates = [];
+    for (let i = titleLineIdx + 1; i < blockEnd; i++) {
+      const l = lines[i].trim();
+      if (!l) continue;
+      if (/^Научная\s+статья$/i.test(l)) continue;
+      candidates.push(l);
+    }
+    const authorLines = [];
+    const affilLines = [];
+    for (const l of candidates) {
+      const em = l.match(/[\w.+-]+@[\w-]+\.[\w.-]+/);
+      if (em) email = em[0];
+      const or = l.match(/https?:\/\/orcid\.org\/[\w-]+/i);
+      if (or) orcid = or[0];
+
+      const isAffil = /(университет|институт|академия|филиал|кафедра|россия|российской|г\.|доктор|профессор|преподаватель|доцент|аспирант|магистрант|студент|судья|суд|наук|@|orcid\.org)/i.test(l);
+      const isAuthor = !isAffil && (
+        /^[А-ЯЁ][а-яё\-]+\s+[А-ЯЁ][а-яё\-]+(?:\s+[А-ЯЁ][а-яё\-]+)?/.test(l) ||
+        /^[А-ЯЁ]\.\s?[А-ЯЁ]\.\s?[А-ЯЁ][а-яё\-]+/.test(l) ||
+        /^[А-ЯЁ][а-яё\-]+\s+[А-ЯЁ]\.\s?[А-ЯЁ]\./.test(l)
+      );
+      if (isAuthor) authorLines.push(l);
+      else affilLines.push(l);
+    }
+    authors = authorLines.join(', ');
+    affiliation = affilLines.join('\n');
+  }
+
+  // Аннотация RU
+  let abstractText = '';
+  if (idxAbstractRu !== -1) {
+    const first = lines[idxAbstractRu].replace(/^Аннотация\s*[.:\-]?\s*/i, '').trim();
+    const parts = first ? [first] : [];
+    let endIdx = lines.length;
+    for (const s of [idxKeywordsRu, idxCitationRu, idxOriginalEn, idxTitleEn, idxAbstractEn]) {
+      if (s > idxAbstractRu && s < endIdx) endIdx = s;
+    }
+    for (let i = idxAbstractRu + 1; i < endIdx; i++) {
+      if (lines[i].trim()) parts.push(lines[i].trim());
+    }
+    abstractText = parts.join(' ');
+  }
+
+  // Ключевые слова RU
+  let keywords = '';
+  if (idxKeywordsRu !== -1) {
+    const first = lines[idxKeywordsRu].replace(/^Ключевые\s+слова\s*[.:\-]?\s*/i, '').trim();
+    const parts = first ? [first] : [];
+    let endIdx = lines.length;
+    for (const s of [idxCitationRu, idxOriginalEn, idxTitleEn, idxAbstractEn]) {
+      if (s > idxKeywordsRu && s < endIdx) endIdx = s;
+    }
+    for (let i = idxKeywordsRu + 1; i < endIdx; i++) {
+      if (lines[i].trim()) parts.push(lines[i].trim());
+    }
+    keywords = parts.join(' ');
+  }
+
+  // Для цитирования RU
+  let citation = '';
+  if (idxCitationRu !== -1) {
+    const parts = [lines[idxCitationRu].replace(/^Для\s+цитирования\s*[.:\-]?\s*/i, '').trim()];
+    let endIdx = lines.length;
+    for (const s of [idxOriginalEn, idxTitleEn, idxAbstractEn]) {
+      if (s > idxCitationRu && s < endIdx) endIdx = s;
+    }
+    for (let i = idxCitationRu + 1; i < endIdx; i++) {
+      if (lines[i].trim()) parts.push(lines[i].trim());
+    }
+    citation = parts.join(' ');
+  }
+
+  // Английский блок
+  let titleEn = '', authorsEn = '', affiliationEn = '', abstractEn = '', keywordsEn = '', citationEn = '';
+  if (idxTitleEn !== -1 || idxOriginalEn !== -1) {
+    if (idxTitleEn !== -1) {
+      titleEn = lines[idxTitleEn].replace(/^Заголовок\s+на\s+англ\.?\s*яз\.?\s*[:.\-]?\s*/i, '').trim();
+    } else if (idxOriginalEn !== -1 && idxOriginalEn + 1 < lines.length) {
+      titleEn = lines[idxOriginalEn + 1].trim();
+    }
+
+    const enStart = idxTitleEn !== -1 ? idxTitleEn + 1 : (idxOriginalEn !== -1 ? idxOriginalEn + 2 : 0);
+    const enEnd = idxAffilEn !== -1 ? idxAffilEn : (idxAbstractEn !== -1 ? idxAbstractEn : lines.length);
+    const enAuthorLines = [];
+    for (let i = enStart; i < enEnd; i++) {
+      const l = lines[i].trim();
+      if (!l) continue;
+      if (/^Original\s+article$/i.test(l)) continue;
+      const isAffilEn = /(Branch|University|Institute|Academy|Russia|Moscow|Department|professor|Doctor|@|orcid)/i.test(l);
+      if (!isAffilEn) enAuthorLines.push(l);
+    }
+    authorsEn = enAuthorLines.join(', ');
+
+    if (idxAffilEn !== -1) {
+      affiliationEn = lines[idxAffilEn].replace(/^Место\s+работы\s+на\s+англ\.?\s*яз\.?\s*[:.\-]?\s*/i, '').trim();
+    }
+
+    if (idxAbstractEn !== -1) {
+      const first = lines[idxAbstractEn].replace(/^Abstract\s*[.:\-]?\s*/i, '').trim();
+      const parts = first ? [first] : [];
+      const endEn = idxKeywordsEn !== -1 ? idxKeywordsEn : (idxCitationEn !== -1 ? idxCitationEn : lines.length);
+      for (let i = idxAbstractEn + 1; i < endEn; i++) {
+        if (lines[i].trim()) parts.push(lines[i].trim());
+      }
+      abstractEn = parts.join(' ');
+    }
+
+    if (idxKeywordsEn !== -1) {
+      const first = lines[idxKeywordsEn].replace(/^Keywords\s*[.:\-]?\s*/i, '').trim();
+      const parts = first ? [first] : [];
+      const endEn = idxCitationEn !== -1 ? idxCitationEn : lines.length;
+      for (let i = idxKeywordsEn + 1; i < endEn; i++) {
+        if (lines[i].trim()) parts.push(lines[i].trim());
+      }
+      keywordsEn = parts.join(' ');
+    }
+
+    if (idxCitationEn !== -1) {
+      const first = lines[idxCitationEn].replace(/^For\s+citation\s*[.:\-]?\s*/i, '').trim();
+      const parts = first ? [first] : [];
+      for (let i = idxCitationEn + 1; i < lines.length; i++) {
+        if (!lines[i].trim()) break;
+        if (idxReferences !== -1 && i >= idxReferences) break;
+        parts.push(lines[i].trim());
+      }
+      citationEn = parts.join(' ');
+    }
+  }
+
+  // Тело и литература
+  const metaIndices = [idxAbstractRu, idxKeywordsRu, idxCitationRu, idxOriginalEn, idxTitleEn, idxAffilEn, idxAbstractEn, idxKeywordsEn, idxCitationEn].filter(x => x >= 0);
+  let bodyStart = metaIndices.length ? Math.max(...metaIndices) + 1 : 0;
+  while (bodyStart < lines.length && /^(?:DOI|https?:|\d{4}\.|Правосудие|Pravosudie)/i.test(lines[bodyStart].trim())) {
+    bodyStart++;
+  }
+  while (bodyStart < lines.length && !lines[bodyStart].trim()) bodyStart++;
+
+  const refStart = idxReferences !== -1 ? idxReferences : lines.length;
+  const bodyText = lines.slice(bodyStart, refStart).join('\n').trim();
+  const referencesText = idxReferences !== -1 ? lines.slice(idxReferences + 1).join('\n').trim() : '';
+
+  const footnotes = Object.entries(footnotesMap)
+    .filter(([id]) => /^\d+$/.test(id))
+    .sort((a, b) => parseInt(a[0], 10) - parseInt(b[0], 10))
+    .map(([id, text]) => ({ id, text }));
+
+  return {
+    rubric, udc, doi, articleType,
+    title, authors, affiliation, email, orcid,
+    abstract: abstractText, keywords, citation,
+    titleEn, authorsEn, affiliationEn, abstractEn, keywordsEn, citationEn,
+    body: bodyText, references: referencesText,
+    footnotes,
+  };
+}
+
+/* ============================================================
+   ПРОВЕРКА И ЗАМЕЧАНИЯ
    ============================================================ */
 function analyzeDocument(doc, rules) {
   const issues = [];
@@ -463,12 +857,12 @@ function analyzeDocument(doc, rules) {
     if (w < rules.abstractMin) {
       issues.push({
         field: 'abstract', severity: 'warn',
-        message: `Аннотация слишком короткая: ${w} слов (требуется не менее ${rules.abstractMin})`,
+        message: `Аннотация короткая: ${w} слов (требуется от ${rules.abstractMin})`,
       });
     } else if (w > rules.abstractMax) {
       issues.push({
         field: 'abstract', severity: 'warn',
-        message: `Аннотация слишком длинная: ${w} слов (требуется не более ${rules.abstractMax})`,
+        message: `Аннотация длинная: ${w} слов (требуется до ${rules.abstractMax})`,
       });
     }
   }
@@ -498,22 +892,32 @@ function analyzeDocument(doc, rules) {
     issues.push({ field: 'body', severity: 'error', message: 'Основной текст статьи пуст' });
   }
 
-  // Проверка цитирования в теле
+  // Проверка цитирования в тексте
   if (doc.body.trim() && /ГОСТ/i.test(rules.citationStyle)) {
-    const hasSquare = /\[\d+(?:[,;\s]|–|-|—)/.test(doc.body);
-    if (!hasSquare) {
+    if (!/\[\d+(?:[,;\s]|–|-|—)/.test(doc.body)) {
       issues.push({
         field: 'body', severity: 'warn',
-        message: 'В тексте не обнаружены ссылки в квадратных скобках [1], [2, с. 15] — проверьте соответствие ГОСТ',
+        message: 'В тексте не найдены ссылки вида [1], [2, с. 15] — проверьте ГОСТ',
       });
     }
+  }
+
+  // Проверка сносок на битые ссылки
+  const fnRefs = [...(doc.body || '').matchAll(/\{\{FN:(\d+)\}\}/g)].map(m => m[1]);
+  const fnIds = new Set((doc.footnotes || []).map(f => String(f.id)));
+  const missingFns = [...new Set(fnRefs.filter(id => !fnIds.has(id)))];
+  if (missingFns.length > 0) {
+    issues.push({
+      field: 'footnotes', severity: 'warn',
+      message: `В тексте есть ссылки на сноски без текста: ${missingFns.join(', ')}`,
+    });
   }
 
   return issues;
 }
 
 /* ============================================================
-   КОМПОНЕНТЫ
+   КОМПОНЕНТЫ UI
    ============================================================ */
 function FilePicker({ label, accept, onLoaded, loadedInfo, placeholder }) {
   const inputRef = useRef(null);
@@ -526,8 +930,8 @@ function FilePicker({ label, accept, onLoaded, loadedInfo, placeholder }) {
     setError('');
     setLoading(true);
     try {
-      const text = await readFileToText(file);
-      onLoaded(text, file.name);
+      const res = await readAnyFile(file);
+      onLoaded(res, file.name);
     } catch (err) {
       setError(err.message || 'Ошибка чтения файла');
     } finally {
@@ -542,7 +946,7 @@ function FilePicker({ label, accept, onLoaded, loadedInfo, placeholder }) {
       <input
         ref={inputRef}
         type="file"
-        accept={accept || '.txt,.md,.docx'}
+        accept={accept || '.txt,.md,.docx,.rtf'}
         onChange={handleFile}
         style={{ fontSize: 12, color: '#8b949e' }}
       />
@@ -552,6 +956,27 @@ function FilePicker({ label, accept, onLoaded, loadedInfo, placeholder }) {
       {!loadedInfo && placeholder && <div className="hint">{placeholder}</div>}
     </div>
   );
+}
+
+/* ============================================================
+   РЕНДЕР ТЕКСТА СО СНОСКАМИ
+   ============================================================ */
+function renderTextWithFootnotes(text, rules, footnotesMap) {
+  if (!text) return null;
+  const parts = String(text).split(/(\{\{FN:\d+\}\})/g);
+  return parts.map((part, idx) => {
+    const m = part.match(/^\{\{FN:(\d+)\}\}$/);
+    if (m) {
+      const id = m[1];
+      return (
+        <sup key={idx} className="fn-ref" id={`fnref-${id}`}>
+          <a href={`#fn-${id}`} style={{ color: 'inherit', textDecoration: 'none' }}>{id}</a>
+        </sup>
+      );
+    }
+    const processed = rules.autoTypography ? applyTypography(part, rules) : part;
+    return <React.Fragment key={idx}>{processed}</React.Fragment>;
+  });
 }
 
 /* ============================================================
@@ -574,13 +999,12 @@ function PaperPreview({ doc, rules, issues, highlightMissing }) {
   };
 
   const renderText = (text, field, label) => {
-    if (text && text.trim()) return text;
+    if (text && text.trim()) {
+      return rules.autoTypography ? applyTypography(text, rules) : text;
+    }
     const ph = placeholder(field, label);
     return ph ? <span className={fieldClass(field)}>{ph}</span> : <span>{label}</span>;
   };
-
-  const bodyParagraphs = (doc.body || '').split(/\n+/).map(p => p.trim()).filter(Boolean);
-  const refLines = (doc.references || '').split(/\n+/).map(p => p.trim()).filter(Boolean);
 
   const paperStyle = {
     fontFamily: `"${rules.fontFamily}", serif`,
@@ -593,70 +1017,151 @@ function PaperPreview({ doc, rules, issues, highlightMissing }) {
     textAlign: rules.alignment === 'justify' ? 'justify' : 'left',
   };
 
+  const authorAlign = rules.authorBlockAlign === 'right' ? 'right' : 'center';
+  const footnotesMap = {};
+  (doc.footnotes || []).forEach(f => { footnotesMap[String(f.id)] = f.text; });
+
+  // Разбиваем тело на абзацы
+  const bodyParagraphs = (doc.body || '').split(/\n+/).map(p => p.trim()).filter(Boolean);
+  const refLines = (doc.references || '').split(/\n+/).map(p => p.trim()).filter(Boolean);
+
+  const renderBodyParagraph = (p, i) => {
+    // Заголовок: короткая строка с номером раздела или типичный заголовок
+    const isHeading = rules.headingBoldCenter && (
+      /^\d+(?:\.\d+)*\.?\s+[А-ЯЁA-Z]/.test(p) && p.length < 140 && !/[.;]$/.test(p) ||
+      /^(Введение|Заключение|Выводы|Список литературы|References|Материалы и методы|Результаты|Обсуждение)\b/i.test(p) ||
+      (p.length < 90 && !/[.,;]$/.test(p) && /^[А-ЯЁA-Z]/.test(p))
+    );
+    if (isHeading) {
+      return (
+        <p key={i} className="heading" style={{ textIndent: 0, fontWeight: 'bold', textAlign: 'center' }}>
+          {rules.autoTypography ? applyTypography(p, rules) : p}
+        </p>
+      );
+    }
+    const isList = /^[-•–—]\s+/.test(p);
+    if (isList) {
+      return (
+        <p key={i} className="list-item" style={{ textIndent: 0, marginLeft: '1cm', textAlign: 'left' }}>
+          {rules.autoTypography ? applyTypography(p, rules) : p}
+        </p>
+      );
+    }
+    return (
+      <p key={i} style={{ textIndent: `${rules.indent}cm`, textAlign: 'justify' }}>
+        {renderTextWithFootnotes(p, rules, footnotesMap)}
+      </p>
+    );
+  };
+
   return (
     <div className="paper" style={paperStyle}>
-      {/* УДК */}
-      <div className="doc-udc">
-        {doc.udc
-          ? `УДК ${doc.udc}`
-          : renderText('', 'udc', 'УДК')}
-      </div>
+      {/* Рубрика / УДК / DOI */}
+      {(doc.rubric || doc.udc || doc.doi) && (
+        <div className="doc-meta-top" style={{ textAlign: 'left', marginBottom: 8 }}>
+          <div style={{ textAlign: 'left', fontWeight: 600 }}>
+            {doc.rubric ? `Рубрика: ${doc.rubric}` : ''}
+          </div>
+          <div style={{ textAlign: 'right' }}>
+            {doc.udc && <div><b>УДК {doc.udc}</b></div>}
+            {doc.doi && <div>DOI: {doc.doi}</div>}
+          </div>
+        </div>
+      )}
+
+      {/* Если рубрики нет, но УДК есть — покажем справа */}
+      {!doc.rubric && !doc.doi && doc.udc && (
+        <div className="doc-udc" style={{ textAlign: 'right', fontWeight: 'bold', marginBottom: 6 }}>
+          УДК {doc.udc}
+        </div>
+      )}
 
       {/* Заголовок */}
-      <h1 className="doc-title" style={{ fontSize: `${rules.fontSize + 2}pt` }}>
+      <h1 className="doc-title" style={{ fontSize: `${rules.fontSize + 2}pt`, textAlign: 'center', fontWeight: 'bold' }}>
         {renderText(doc.title, 'title', 'НАЗВАНИЕ СТАТЬИ')}
       </h1>
 
-      {/* Авторы */}
-      <div className="doc-authors">
+      {/* Авторы и организация */}
+      <div className="doc-authors" style={{ textAlign: authorAlign, fontWeight: 'bold', marginBottom: 4 }}>
         {renderText(doc.authors, 'authors', 'Ф.И.О. авторов')}
       </div>
 
-      {/* Организация и email */}
-      <div className="doc-affil">
-        {renderText(doc.affiliation, 'affiliation', 'Организация / кафедра')}
-        {doc.email && <div style={{ fontStyle: 'normal', fontSize: `${rules.fontSize - 2}pt` }}>{doc.email}</div>}
+      <div className="doc-affil" style={{ textAlign: authorAlign, fontStyle: 'italic', marginBottom: 8 }}>
+        {doc.affiliation
+          ? (rules.autoTypography ? applyTypography(doc.affiliation, rules) : doc.affiliation)
+          : renderText('', 'affiliation', 'Организация / кафедра')}
+        {doc.email && <div style={{ fontStyle: 'italic' }}>{doc.email}</div>}
+        {doc.orcid && <div style={{ fontStyle: 'italic' }}>{doc.orcid}</div>}
         {!doc.email && hasWarn('email') && (
-          <div style={{ fontStyle: 'normal', fontSize: `${rules.fontSize - 2}pt` }}>
+          <div style={{ fontStyle: 'italic' }}>
             <span className="warn-inline">[⚠ НЕ УКАЗАН EMAIL]</span>
           </div>
         )}
       </div>
 
       {/* Аннотация */}
-      <div className="doc-abstract">
+      <div className="doc-abstract" style={{ textAlign: 'justify' }}>
         <b>Аннотация.</b>{' '}
         {doc.abstract
-          ? doc.abstract
+          ? renderTextWithFootnotes(rules.autoTypography ? applyTypography(doc.abstract, rules) : doc.abstract, rules, footnotesMap)
           : renderText('', 'abstract', 'Текст аннотации')}
       </div>
 
       {/* Ключевые слова */}
-      <div className="doc-keywords">
-        <b>Ключевые слова:</b>{' '}
+      <div className="doc-keywords" style={{ textAlign: 'justify' }}>
+        <b><i>Ключевые слова:</i></b>{' '}
         {doc.keywords
-          ? doc.keywords
+          ? (rules.autoTypography ? applyTypography(doc.keywords, rules) : doc.keywords)
           : renderText('', 'keywords', 'ключевые слова через запятую')}
       </div>
 
+      {/* Для цитирования */}
+      {doc.citation && (
+        <div className="doc-citation" style={{ fontStyle: 'italic', textAlign: 'justify' }}>
+          <b>Для цитирования:</b> {rules.autoTypography ? applyTypography(doc.citation, rules) : doc.citation}
+        </div>
+      )}
+
+      {/* Английский блок */}
+      {rules.includeEnglishBlock && (doc.titleEn || doc.abstractEn || doc.keywordsEn) && (
+        <div className="doc-en-block">
+          {doc.titleEn && (
+            <h1 className="doc-title" style={{ fontSize: `${rules.fontSize + 1}pt`, textAlign: 'center', fontWeight: 'bold', marginBottom: 6 }}>
+              {doc.titleEn}
+            </h1>
+          )}
+          {doc.authorsEn && (
+            <div className="doc-authors" style={{ textAlign: authorAlign, fontWeight: 'bold' }}>
+              {doc.authorsEn}
+            </div>
+          )}
+          {doc.affiliationEn && (
+            <div className="doc-affil" style={{ textAlign: authorAlign, fontStyle: 'italic', marginBottom: 8 }}>
+              {doc.affiliationEn}
+            </div>
+          )}
+          {doc.abstractEn && (
+            <div className="doc-abstract" style={{ textAlign: 'justify' }}>
+              <b>Abstract.</b> {doc.abstractEn}
+            </div>
+          )}
+          {doc.keywordsEn && (
+            <div className="doc-keywords" style={{ textAlign: 'justify' }}>
+              <b><i>Keywords:</i></b> {doc.keywordsEn}
+            </div>
+          )}
+          {doc.citationEn && (
+            <div className="doc-citation" style={{ fontStyle: 'italic', textAlign: 'justify' }}>
+              <b>For citation:</b> {doc.citationEn}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Основной текст */}
-      <div className="doc-body" style={{ textAlign: 'justify' }}>
+      <div className="doc-body">
         {bodyParagraphs.length > 0 ? (
-          bodyParagraphs.map((p, i) => {
-            const isHeading = /^(введение|заключение|материалы и методы|результаты|обсуждение|выводы|introduction|conclusion)/i.test(p) && p.length < 90;
-            if (isHeading) {
-              return (
-                <p key={i} style={{ textIndent: 0, fontWeight: 'bold', marginTop: '10px' }}>
-                  {p}
-                </p>
-              );
-            }
-            return (
-              <p key={i} style={{ textIndent: `${rules.indent}cm` }}>
-                {p}
-              </p>
-            );
-          })
+          bodyParagraphs.map(renderBodyParagraph)
         ) : (
           <p className="missing-inline" style={{ textIndent: 0 }}>
             [⚠ ОСНОВНОЙ ТЕКСТ СТАТЬИ НЕ ЗАГРУЖЕН ИЛИ НЕ РАСПОЗНАН]
@@ -664,23 +1169,192 @@ function PaperPreview({ doc, rules, issues, highlightMissing }) {
         )}
       </div>
 
+      {/* Сноски */}
+      {doc.footnotes && doc.footnotes.length > 0 && (
+        <div className="footnotes-block" style={{ fontSize: `${rules.footnoteFontSize}pt`, lineHeight: 1.25 }}>
+          <div style={{ fontWeight: 'bold', marginBottom: 4, fontSize: `${rules.footnoteFontSize}pt` }}>Сноски</div>
+          {doc.footnotes.map(f => (
+            <div key={f.id} className="fn-item" id={`fn-${f.id}`}>
+              <sup>{f.id}</sup>{' '}
+              {rules.autoTypography ? applyTypography(f.text, rules) : f.text}
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Список литературы */}
       <div className="doc-refs">
-        <b>Список литературы</b>
+        <div style={{ fontWeight: 'bold', textAlign: 'center', marginBottom: 6 }}>Список литературы</div>
         {refLines.length > 0 ? (
           refLines.map((r, i) => (
-            <p key={i} style={{ textIndent: 0, margin: '4px 0' }}>
-              {r}
+            <p key={i} style={{ textIndent: 0, margin: '4px 0', textAlign: 'left' }}>
+              {rules.autoTypography ? applyTypography(r, rules) : r}
             </p>
           ))
         ) : (
-          <p>
-            {renderText('', 'references', 'Список литературы')}
-          </p>
+          <p>{renderText('', 'references', 'Список литературы')}</p>
         )}
       </div>
     </div>
   );
+}
+
+/* ============================================================
+   ЭКСПОРТ RTF (С НАСТОЯЩИМИ СНОСКАМИ И НУМЕРАЦИЕЙ СТРАНИЦ)
+   ============================================================ */
+function rtfEscape(s) {
+  if (!s) return '';
+  let out = '';
+  for (const ch of String(s)) {
+    const code = ch.charCodeAt(0);
+    if (ch === '\\') out += '\\\\';
+    else if (ch === '{') out += '\\{';
+    else if (ch === '}') out += '\\}';
+    else if (ch === '\n') out += '\\par\n';
+    else if (ch === '\t') out += '\\tab ';
+    else if (code > 127) {
+      const signed = code > 32767 ? code - 65536 : code;
+      out += `\\u${signed}?`;
+    } else out += ch;
+  }
+  return out;
+}
+
+function cmToTwips(cm) {
+  return Math.round((parseFloat(cm) || 0) * 566.929);
+}
+
+function renderRtfTextWithFootnotes(text, rules, footnotesMap) {
+  if (!text) return '';
+  const parts = String(text).split(/(\{\{FN:\d+\}\})/g);
+  return parts.map(part => {
+    const m = part.match(/^\{\{FN:(\d+)\}\}$/);
+    if (m) {
+      const id = m[1];
+      const fnText = footnotesMap[id] || `[сноска ${id}]`;
+      const fnSize = (rules.footnoteFontSize || 10) * 2;
+      const escapedFn = rtfEscape(applyTypography(fnText, rules));
+      return `\\chftn{\\footnote\\pard\\plain\\f0\\fs${fnSize} {\\chftn} ${escapedFn}}`;
+    }
+    const processed = rules.autoTypography ? applyTypography(part, rules) : part;
+    return rtfEscape(processed);
+  }).join('');
+}
+
+function generateRtf(doc, rules) {
+  const fs = (rules.fontSize || 14) * 2;
+  const fnFs = (rules.footnoteFontSize || 10) * 2;
+  const titleFs = (rules.fontSize + 2) * 2;
+  const sl = Math.round(240 * (rules.lineSpacing || 1.5));
+  const indentTw = cmToTwips(rules.indent);
+  const footnotesMap = {};
+  (doc.footnotes || []).forEach(f => { footnotesMap[String(f.id)] = f.text; });
+
+  const lines = [];
+  lines.push('{\\rtf1\\ansi\\ansicpg1251\\deff0');
+  lines.push('{\\fonttbl{\\f0\\froman\\fcharset204 Times New Roman;}}');
+  lines.push('\\paperw11906\\paperh16838');
+  lines.push(`\\margl${cmToTwips(rules.marginLeft)}\\margr${cmToTwips(rules.marginRight)}\\margt${cmToTwips(rules.marginTop)}\\margb${cmToTwips(rules.marginBottom)}`);
+
+  if (rules.pageNumbers) {
+    lines.push('\\titlepg');
+    lines.push('{\\header\\pard\\qc\\f0\\fs20 {\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}}');
+    lines.push('{\\headerf\\pard\\qc\\f0\\fs20 }');
+  }
+
+  // Рубрика / УДК / DOI
+  if (doc.rubric || doc.udc || doc.doi) {
+    const meta = [];
+    if (doc.rubric) meta.push('Рубрика: ' + doc.rubric);
+    if (doc.udc) meta.push('УДК ' + doc.udc);
+    if (doc.doi) meta.push('DOI: ' + doc.doi);
+    lines.push(`\\pard\\ql\\f0\\fs${fs} ${rtfEscape(meta.join('   '))}\\par`);
+  }
+
+  // Заголовок
+  if (doc.title) {
+    lines.push(`\\pard\\qc\\sl${sl}\\slmult1\\b\\f0\\fs${titleFs} ${rtfEscape(applyTypography(doc.title, rules))}\\b0\\par`);
+  }
+
+  // Авторы
+  const align = rules.authorBlockAlign === 'right' ? '\\qr' : '\\qc';
+  if (doc.authors) {
+    lines.push(`\\pard${align}\\f0\\fs${fs}\\b ${rtfEscape(doc.authors)}\\b0\\par`);
+  }
+  if (doc.affiliation) {
+    lines.push(`\\pard${align}\\f0\\fs${fs}\\i ${rtfEscape(applyTypography(doc.affiliation, rules))}\\i0\\par`);
+  }
+  if (doc.email) {
+    lines.push(`\\pard${align}\\f0\\fs${fs}\\i ${rtfEscape(doc.email)}\\i0\\par`);
+  }
+  if (doc.orcid) {
+    lines.push(`\\pard${align}\\f0\\fs${fs}\\i ${rtfEscape(doc.orcid)}\\i0\\par`);
+  }
+
+  // Аннотация
+  if (doc.abstract) {
+    lines.push(`\\pard\\qj\\sl${sl}\\slmult1\\fi${indentTw}\\f0\\fs${fs} \\b Аннотация.\\b0 ${renderRtfTextWithFootnotes(doc.abstract, rules, footnotesMap)}\\par`);
+  }
+
+  // Ключевые слова
+  if (doc.keywords) {
+    lines.push(`\\pard\\qj\\sl${sl}\\slmult1\\fi${indentTw}\\f0\\fs${fs} \\b\\i Ключевые слова:\\i0\\b0 ${rtfEscape(applyTypography(doc.keywords, rules))}\\par`);
+  }
+
+  // Для цитирования
+  if (doc.citation) {
+    lines.push(`\\pard\\qj\\f0\\fs${fs}\\i Для цитирования: ${rtfEscape(applyTypography(doc.citation, rules))}\\i0\\par`);
+  }
+
+  // Английский блок
+  if (rules.includeEnglishBlock && (doc.titleEn || doc.abstractEn || doc.keywordsEn)) {
+    if (doc.titleEn) {
+      lines.push(`\\pard\\qc\\sl${sl}\\slmult1\\b\\f0\\fs${fs} ${rtfEscape(doc.titleEn)}\\b0\\par`);
+    }
+    if (doc.authorsEn) {
+      lines.push(`\\pard${align}\\f0\\fs${fs}\\b ${rtfEscape(doc.authorsEn)}\\b0\\par`);
+    }
+    if (doc.affiliationEn) {
+      lines.push(`\\pard${align}\\f0\\fs${fs}\\i ${rtfEscape(doc.affiliationEn)}\\i0\\par`);
+    }
+    if (doc.abstractEn) {
+      lines.push(`\\pard\\qj\\sl${sl}\\slmult1\\fi${indentTw}\\f0\\fs${fs} \\b Abstract.\\b0 ${rtfEscape(doc.abstractEn)}\\par`);
+    }
+    if (doc.keywordsEn) {
+      lines.push(`\\pard\\qj\\sl${sl}\\slmult1\\fi${indentTw}\\f0\\fs${fs} \\b\\i Keywords:\\i0\\b0 ${rtfEscape(doc.keywordsEn)}\\par`);
+    }
+    if (doc.citationEn) {
+      lines.push(`\\pard\\qj\\f0\\fs${fs}\\i For citation: ${rtfEscape(doc.citationEn)}\\i0\\par`);
+    }
+  }
+
+  // Тело
+  const bodyParagraphs = (doc.body || '').split(/\n+/).map(p => p.trim()).filter(Boolean);
+  for (const p of bodyParagraphs) {
+    const isHeading = rules.headingBoldCenter && (
+      /^\d+(?:\.\d+)*\.?\s+[А-ЯЁA-Z]/.test(p) && p.length < 140 && !/[.;]$/.test(p) ||
+      /^(Введение|Заключение|Выводы|Материалы и методы|Результаты|Обсуждение)\b/i.test(p)
+    );
+    if (isHeading) {
+      lines.push(`\\pard\\qc\\b\\f0\\fs${fs} ${rtfEscape(p)}\\b0\\par`);
+    } else if (/^[-•–—]\s+/.test(p)) {
+      lines.push(`\\pard\\ql\\fi0\\f0\\fs${fs} ${renderRtfTextWithFootnotes(p.replace(/^[-•–—]\s+/, ''), rules, footnotesMap)}\\par`);
+    } else {
+      lines.push(`\\pard\\qj\\sl${sl}\\slmult1\\fi${indentTw}\\f0\\fs${fs} ${renderRtfTextWithFootnotes(p, rules, footnotesMap)}\\par`);
+    }
+  }
+
+  // Список литературы
+  const refLines = (doc.references || '').split(/\n+/).map(p => p.trim()).filter(Boolean);
+  if (refLines.length > 0) {
+    lines.push(`\\pard\\qc\\b\\f0\\fs${fs} Список литературы\\b0\\par`);
+    for (const r of refLines) {
+      lines.push(`\\pard\\ql\\sl${sl}\\slmult1\\fi0\\f0\\fs${fs} ${rtfEscape(applyTypography(r, rules))}\\par`);
+    }
+  }
+
+  lines.push('}');
+  return lines.join('\n');
 }
 
 /* ============================================================
@@ -689,21 +1363,18 @@ function PaperPreview({ doc, rules, issues, highlightMissing }) {
 function App() {
   const [step, setStep] = useState(1);
 
-  // Исходники
   const [journalName, setJournalName] = useState('');
   const [articleRaw, setArticleRaw] = useState('');
+  const [articleFootnotesMap, setArticleFootnotesMap] = useState({});
   const [articleFileName, setArticleFileName] = useState('');
   const [reqText, setReqText] = useState('');
   const [reqFileName, setReqFileName] = useState('');
   const [sampleText, setSampleText] = useState('');
   const [sampleFileName, setSampleFileName] = useState('');
 
-  // Анализ требований
   const [rules, setRules] = useState(DEFAULT_RULES);
   const [ruleNotes, setRuleNotes] = useState([]);
-  const [analyzed, setAnalyzed] = useState(false);
 
-  // Разобранная статья и ручные правки
   const [doc, setDoc] = useState(null);
   const [issues, setIssues] = useState([]);
   const [highlightMissing, setHighlightMissing] = useState(true);
@@ -711,13 +1382,22 @@ function App() {
 
   function updateRule(key, value) {
     setRules(prev => ({ ...prev, [key]: value }));
+    if (doc) {
+      const nextDoc = { ...doc };
+      setIssues(analyzeDocument(nextDoc, { ...rules, [key]: value }));
+    }
+  }
+
+  function loadJusticePreset() {
+    setJournalName('Правосудие / Justice');
+    setReqText(PRESET_JUSTICE_TEXT);
+    setReqFileName('preset_journalsudya.txt');
   }
 
   function runRequirementsAnalysis() {
     const res = parseRequirements(reqText, journalName, sampleText);
     setRules(res.rules);
     setRuleNotes(res.notes);
-    setAnalyzed(true);
     setStep(2);
   }
 
@@ -726,7 +1406,7 @@ function App() {
       alert('Сначала загрузите статью или вставьте её текст.');
       return;
     }
-    const parsed = parseArticle(articleRaw);
+    const parsed = parseArticleSmart(articleRaw, articleFootnotesMap);
     const foundIssues = analyzeDocument(parsed, rules);
     setDoc(parsed);
     setIssues(foundIssues);
@@ -736,10 +1416,35 @@ function App() {
   function updateDocField(field, value) {
     setDoc(prev => {
       const next = { ...prev, [field]: value };
-      const newIssues = analyzeDocument(next, rules);
-      setIssues(newIssues);
+      setIssues(analyzeDocument(next, rules));
       return next;
     });
+  }
+
+  function updateFootnote(id, value) {
+    setDoc(prev => {
+      const next = {
+        ...prev,
+        footnotes: (prev.footnotes || []).map(f => String(f.id) === String(id) ? { ...f, text: value } : f),
+      };
+      setIssues(analyzeDocument(next, rules));
+      return next;
+    });
+  }
+
+  function applyTypographyToAll() {
+    if (!doc) return;
+    const next = {
+      ...doc,
+      abstract: applyTypography(doc.abstract, rules),
+      keywords: applyTypography(doc.keywords, rules),
+      body: applyTypography(doc.body, rules),
+      references: applyTypography(doc.references, rules),
+      affiliation: applyTypography(doc.affiliation, rules),
+    };
+    setDoc(next);
+    setIssues(analyzeDocument(next, rules));
+    alert('Правила типографики применены.');
   }
 
   function jumpToField(field) {
@@ -754,15 +1459,39 @@ function App() {
     window.print();
   }
 
+  function downloadFile(content, filename, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 1000);
+  }
+
+  function exportRtf() {
+    if (!doc) return;
+    try {
+      const rtf = generateRtf(doc, rules);
+      const base = (doc.title || 'article').replace(/[^\wА-Яа-яЁё\-]+/g, '_').slice(0, 60);
+      downloadFile(rtf, `formatted_${base || 'article'}.rtf`, 'application/rtf;charset=utf-8');
+    } catch (e) {
+      setExportMsg('Ошибка RTF: ' + e.message);
+    }
+  }
+
   function exportDocx() {
     setExportMsg('');
     if (!doc) { setExportMsg('Сначала выполните разбор статьи.'); return; }
     if (!window.htmlDocx) {
-      setExportMsg('Библиотека html-docx-js не загрузилась. Используйте кнопку «Печать / PDF».');
+      setExportMsg('Библиотека html-docx-js не загрузилась. Используйте RTF или печать.');
       return;
     }
     try {
-      // Собираем HTML для Word с инлайновыми стилями
       const paperEl = document.querySelector('.paper');
       if (!paperEl) { setExportMsg('Предпросмотр не найден.'); return; }
       const html = `
@@ -782,13 +1511,16 @@ function App() {
               color: #000;
             }
             .doc-title { text-align: center; font-weight: bold; font-size: ${rules.fontSize + 2}pt; margin-bottom: 8pt; }
-            .doc-authors, .doc-affil { text-align: center; margin-bottom: 4pt; }
+            .doc-authors, .doc-affil { text-align: ${rules.authorBlockAlign || 'center'}; margin-bottom: 4pt; }
+            .doc-authors { font-weight: bold; }
             .doc-affil { font-style: italic; }
-            .doc-udc { font-weight: bold; margin-bottom: 6pt; }
+            .doc-meta-top { display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 8pt; }
             .doc-abstract, .doc-keywords { text-align: justify; margin-bottom: 6pt; }
             .doc-body p { text-indent: ${rules.indent}cm; text-align: justify; margin: 0 0 4pt 0; }
+            .doc-body p.heading { text-indent: 0; font-weight: bold; text-align: center; }
             .doc-refs { margin-top: 10pt; }
             .doc-refs p { text-indent: 0; margin: 0 0 3pt 0; }
+            .footnotes-block { font-size: ${rules.footnoteFontSize}pt; margin-top: 12pt; border-top: 1pt solid #999; }
             .missing-inline { background: #fecaca; color: #991b1b; font-weight: bold; }
             .warn-inline { background: #fef08a; color: #854d0e; }
           </style>
@@ -817,7 +1549,7 @@ function App() {
         URL.revokeObjectURL(url);
       }, 1000);
     } catch (e) {
-      setExportMsg('Ошибка экспорта DOCX: ' + e.message);
+      setExportMsg('Ошибка DOCX: ' + e.message);
     }
   }
 
@@ -827,34 +1559,17 @@ function App() {
     lines.push('Журнал: ' + (journalName || '—'));
     lines.push('Дата проверки: ' + new Date().toLocaleString('ru-RU'));
     lines.push('');
-    lines.push('ПАРАМЕТРЫ ОФОРМЛЕНИЯ:');
-    lines.push(`- Шрифт: ${rules.fontFamily}, ${rules.fontSize} pt`);
-    lines.push(`- Межстрочный интервал: ${rules.lineSpacing}`);
-    lines.push(`- Поля: левое ${rules.marginLeft} см, правое ${rules.marginRight} см, верхнее ${rules.marginTop} см, нижнее ${rules.marginBottom} см`);
+    lines.push('ПАРАМЕТРЫ:');
+    lines.push(`- Шрифт: ${rules.fontFamily}, ${rules.fontSize} pt (сноски: ${rules.footnoteFontSize} pt)`);
+    lines.push(`- Интервал: ${rules.lineSpacing}`);
+    lines.push(`- Поля: верх ${rules.marginTop}, низ ${rules.marginBottom}, лево ${rules.marginLeft}, право ${rules.marginRight} см`);
     lines.push(`- Абзацный отступ: ${rules.indent} см`);
-    lines.push(`- Аннотация: ${rules.abstractMin}–${rules.abstractMax} слов`);
-    lines.push(`- Ключевые слова: ${rules.keywordsMin}–${rules.keywordsMax}`);
-    lines.push(`- Цитирование: ${rules.citationStyle}`);
+    lines.push(`- Сноски сохранены: ${(doc?.footnotes || []).length}`);
     lines.push('');
     lines.push('ЗАМЕЧАНИЯ:');
-    if (issues.length === 0) {
-      lines.push('- Замечаний нет.');
-    } else {
-      issues.forEach((it, i) => {
-        lines.push(`${i + 1}. [${it.severity === 'error' ? 'КРИТИЧНО' : 'ВНИМАНИЕ'}] ${it.message}`);
-      });
-    }
-    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'format_check_report.txt';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => {
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    }, 1000);
+    if (issues.length === 0) lines.push('- Замечаний нет.');
+    else issues.forEach((it, i) => lines.push(`${i + 1}. [${it.severity === 'error' ? 'КРИТИЧНО' : 'ВНИМАНИЕ'}] ${it.message}`));
+    downloadFile(lines.join('\n'), 'format_check_report.txt', 'text/plain;charset=utf-8');
   }
 
   return (
@@ -862,7 +1577,7 @@ function App() {
       <div className="top-header no-print">
         <div className="brand">
           <h1>📄 ФормАт</h1>
-          <div className="sub">Автоматическое оформление научных статей под требования журнала</div>
+          <div className="sub">Оформление научных статей под требования журнала · с сохранением сносок</div>
         </div>
         <div className="steps">
           <button className={'step-btn' + (step === 1 ? ' active' : '')} onClick={() => setStep(1)}>
@@ -872,66 +1587,71 @@ function App() {
             <span className="num">2</span> Требования
           </button>
           <button className={'step-btn' + (step === 3 ? ' active' : '')} onClick={() => setStep(3)} disabled={!doc}>
-            <span className="num">3</span> Структура и правки
+            <span className="num">3</span> Структура
           </button>
           <button className={'step-btn' + (step === 4 ? ' active' : '')} onClick={() => setStep(4)} disabled={!doc}>
-            <span className="num">4</span> Предпросмотр и экспорт
+            <span className="num">4</span> Предпросмотр
           </button>
         </div>
       </div>
 
-      {/* ================= ШАГ 1 ================= */}
+      {/* ШАГ 1 */}
       {step === 1 && (
         <div className="no-print">
           <div className="grid-2">
             <div className="panel">
               <h3>1. Статья</h3>
               <FilePicker
-                label="Загрузить файл статьи (.docx, .txt, .md)"
-                onLoaded={(text, name) => { setArticleRaw(text); setArticleFileName(name); }}
+                label="Загрузить статью (.docx, .txt, .md)"
+                onLoaded={(res, name) => {
+                  setArticleRaw(res.text);
+                  setArticleFootnotesMap(res.footnotesMap || {});
+                  setArticleFileName(name);
+                }}
                 loadedInfo={articleFileName}
-                placeholder="Поддерживается .docx (Word) и текстовые файлы. Можно вставить текст ниже."
+                placeholder="Поддерживается .docx (со сносками) и текстовые файлы."
               />
-              <label className="label">Или вставьте текст статьи сюда</label>
+              <label className="label">Или вставьте текст статьи</label>
               <textarea
                 className="textarea"
                 style={{ minHeight: 160 }}
                 value={articleRaw}
-                onChange={e => { setArticleRaw(e.target.value); setArticleFileName(''); }}
-                placeholder="Вставьте текст статьи: УДК, заголовок, авторы, организация, аннотация, ключевые слова, основной текст, список литературы..."
+                onChange={e => { setArticleRaw(e.target.value); setArticleFileName(''); setArticleFootnotesMap({}); }}
+                placeholder="Вставьте текст: Рубрика / УДК / Заголовок / Авторы / Аннотация / Ключевые слова / Текст / Список литературы..."
               />
             </div>
 
             <div className="panel">
               <h3>2. Журнал и требования</h3>
-              <label className="label">Название журнала (для анализа)</label>
-              <input
-                className="input"
-                value={journalName}
-                onChange={e => setJournalName(e.target.value)}
-                placeholder="Например: Вестник РГУП"
-              />
+              <div className="btn-row" style={{ marginTop: 0 }}>
+                <button type="button" className="btn purple" onClick={loadJusticePreset}>
+                  📋 Подставить требования журнала «Правосудие» (journalsudya.ru)
+                </button>
+              </div>
+
+              <label className="label">Название журнала</label>
+              <input className="input" value={journalName} onChange={e => setJournalName(e.target.value)} placeholder="Например: Правосудие / Justice" />
 
               <FilePicker
                 label="Файл требований (.txt, .md, .docx)"
-                onLoaded={(text, name) => { setReqText(text); setReqFileName(name); }}
+                onLoaded={(res, name) => { setReqText(res.text); setReqFileName(name); }}
                 loadedInfo={reqFileName}
-                placeholder="Памятка автора, правила оформления из журнала."
+                placeholder="Памятка автора или правила оформления."
               />
               <label className="label">Или вставьте требования текстом</label>
               <textarea
                 className="textarea"
-                style={{ minHeight: 110 }}
+                style={{ minHeight: 120 }}
                 value={reqText}
                 onChange={e => { setReqText(e.target.value); setReqFileName(''); }}
-                placeholder="Например: Шрифт Times New Roman 14 пт, интервал 1,5, поля: левое 3 см, правое 1.5 см, верхнее 2 см, нижнее 2 см. Аннотация 150–250 слов. Ключевые слова 3–7. Ссылки по ГОСТ в квадратных скобках..."
+                placeholder="Например: шрифт основного текста Times New Roman 14; поля: верхнее 2,5 см...; абзацный отступ 1,23 см..."
               />
 
               <FilePicker
                 label="Образец оформления (необязательно)"
-                onLoaded={(text, name) => { setSampleText(text); setSampleFileName(name); }}
+                onLoaded={(res, name) => { setSampleText(res.text); setSampleFileName(name); }}
                 loadedInfo={sampleFileName}
-                placeholder="Если есть пример статьи этого журнала — загрузите для уточнения параметров."
+                placeholder="Пример статьи из этого журнала."
               />
 
               <div className="btn-row">
@@ -944,45 +1664,42 @@ function App() {
         </div>
       )}
 
-      {/* ================= ШАГ 2 ================= */}
+      {/* ШАГ 2 */}
       {step === 2 && (
         <div className="no-print">
           <div className="panel">
-            <h3>Анализ требований журнала {journalName ? `«${journalName}»` : ''}</h3>
-            {ruleNotes.length > 0 ? (
+            <h3>Анализ требований {journalName ? `«${journalName}»` : ''}</h3>
+            {ruleNotes.length > 0 && (
               <div>
-                <div className="hint">Автоматически распознано из требований:</div>
+                <div className="hint">Распознано из требований:</div>
                 <div style={{ marginTop: 8 }}>
                   {ruleNotes.map((n, i) => <span key={i} className="rule-badge ok">{n}</span>)}
                 </div>
               </div>
-            ) : (
-              <div className="info-banner">
-                В тексте требований не удалось уверенно распознать параметры. Вы можете задать их вручную ниже.
-              </div>
             )}
 
-            <h4>Параметры оформления (можно скорректировать)</h4>
+            <h4>Параметры (можно скорректировать)</h4>
             <div className="field-grid">
               <div>
-                <label className="label">Шрифт</label>
+                <label className="label">Шрифт основного текста</label>
                 <select className="select" value={rules.fontFamily} onChange={e => updateRule('fontFamily', e.target.value)}>
                   <option value="Times New Roman">Times New Roman</option>
                   <option value="Arial">Arial</option>
                   <option value="Calibri">Calibri</option>
                   <option value="Georgia">Georgia</option>
                   <option value="PT Serif">PT Serif</option>
-                  <option value="Cambria">Cambria</option>
                 </select>
               </div>
               <div>
-                <label className="label">Кегль (pt)</label>
-                <input className="input" type="number" min="8" max="24"
-                       value={rules.fontSize}
-                       onChange={e => updateRule('fontSize', parseInt(e.target.value, 10) || 14)} />
+                <label className="label">Кегль основного текста (pt)</label>
+                <input className="input" type="number" value={rules.fontSize} onChange={e => updateRule('fontSize', parseInt(e.target.value, 10) || 14)} />
               </div>
               <div>
-                <label className="label">Интервал</label>
+                <label className="label">Кегль сносок и ссылок (pt)</label>
+                <input className="input" type="number" value={rules.footnoteFontSize} onChange={e => updateRule('footnoteFontSize', parseInt(e.target.value, 10) || 10)} />
+              </div>
+              <div>
+                <label className="label">Межстрочный интервал</label>
                 <select className="select" value={rules.lineSpacing} onChange={e => updateRule('lineSpacing', parseFloat(e.target.value))}>
                   <option value={1}>Одинарный (1.0)</option>
                   <option value={1.15}>1.15</option>
@@ -992,170 +1709,200 @@ function App() {
               </div>
               <div>
                 <label className="label">Абзацный отступ (см)</label>
-                <input className="input" type="number" step="0.05" min="0" max="3"
-                       value={rules.indent}
-                       onChange={e => updateRule('indent', parseFloat(e.target.value) || 0)} />
-              </div>
-              <div>
-                <label className="label">Поле левое (см)</label>
-                <input className="input" type="number" step="0.1" min="0"
-                       value={rules.marginLeft}
-                       onChange={e => updateRule('marginLeft', parseFloat(e.target.value) || 0)} />
-              </div>
-              <div>
-                <label className="label">Поле правое (см)</label>
-                <input className="input" type="number" step="0.1" min="0"
-                       value={rules.marginRight}
-                       onChange={e => updateRule('marginRight', parseFloat(e.target.value) || 0)} />
+                <input className="input" type="number" step="0.01" value={rules.indent} onChange={e => updateRule('indent', parseFloat(e.target.value) || 0)} />
               </div>
               <div>
                 <label className="label">Поле верхнее (см)</label>
-                <input className="input" type="number" step="0.1" min="0"
-                       value={rules.marginTop}
-                       onChange={e => updateRule('marginTop', parseFloat(e.target.value) || 0)} />
+                <input className="input" type="number" step="0.1" value={rules.marginTop} onChange={e => updateRule('marginTop', parseFloat(e.target.value) || 0)} />
               </div>
               <div>
                 <label className="label">Поле нижнее (см)</label>
-                <input className="input" type="number" step="0.1" min="0"
-                       value={rules.marginBottom}
-                       onChange={e => updateRule('marginBottom', parseFloat(e.target.value) || 0)} />
+                <input className="input" type="number" step="0.1" value={rules.marginBottom} onChange={e => updateRule('marginBottom', parseFloat(e.target.value) || 0)} />
+              </div>
+              <div>
+                <label className="label">Поле левое (см)</label>
+                <input className="input" type="number" step="0.1" value={rules.marginLeft} onChange={e => updateRule('marginLeft', parseFloat(e.target.value) || 0)} />
+              </div>
+              <div>
+                <label className="label">Поле правое (см)</label>
+                <input className="input" type="number" step="0.1" value={rules.marginRight} onChange={e => updateRule('marginRight', parseFloat(e.target.value) || 0)} />
               </div>
               <div>
                 <label className="label">Аннотация: от (слов)</label>
-                <input className="input" type="number" value={rules.abstractMin}
-                       onChange={e => updateRule('abstractMin', parseInt(e.target.value, 10) || 0)} />
+                <input className="input" type="number" value={rules.abstractMin} onChange={e => updateRule('abstractMin', parseInt(e.target.value, 10) || 0)} />
               </div>
               <div>
                 <label className="label">Аннотация: до (слов)</label>
-                <input className="input" type="number" value={rules.abstractMax}
-                       onChange={e => updateRule('abstractMax', parseInt(e.target.value, 10) || 0)} />
+                <input className="input" type="number" value={rules.abstractMax} onChange={e => updateRule('abstractMax', parseInt(e.target.value, 10) || 0)} />
               </div>
               <div>
                 <label className="label">Ключевые слова: от</label>
-                <input className="input" type="number" value={rules.keywordsMin}
-                       onChange={e => updateRule('keywordsMin', parseInt(e.target.value, 10) || 0)} />
+                <input className="input" type="number" value={rules.keywordsMin} onChange={e => updateRule('keywordsMin', parseInt(e.target.value, 10) || 0)} />
               </div>
               <div>
                 <label className="label">Ключевые слова: до</label>
-                <input className="input" type="number" value={rules.keywordsMax}
-                       onChange={e => updateRule('keywordsMax', parseInt(e.target.value, 10) || 0)} />
+                <input className="input" type="number" value={rules.keywordsMax} onChange={e => updateRule('keywordsMax', parseInt(e.target.value, 10) || 0)} />
               </div>
-              <div className="full">
+              <div>
+                <label className="label">Выравнивание блока авторов</label>
+                <select className="select" value={rules.authorBlockAlign} onChange={e => updateRule('authorBlockAlign', e.target.value)}>
+                  <option value="center">По центру</option>
+                  <option value="right">Справа</option>
+                </select>
+              </div>
+              <div>
                 <label className="label">Стиль цитирования</label>
                 <select className="select" value={rules.citationStyle} onChange={e => updateRule('citationStyle', e.target.value)}>
-                  <option value="ГОСТ (квадратные скобки)">ГОСТ (квадратные скобки [1])</option>
+                  <option value="ГОСТ (квадратные скобки)">ГОСТ (квадратные скобки)</option>
                   <option value="APA">APA</option>
                   <option value="Vancouver">Vancouver</option>
                 </select>
               </div>
             </div>
 
-            <h4>Обязательные блоки</h4>
+            <h4>Типографика и оформление</h4>
             <div className="checkboxes" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {[
-                ['requireUdc', 'Требуется УДК'],
-                ['requireTitle', 'Требуется заголовок'],
-                ['requireAuthors', 'Требуются авторы'],
-                ['requireAffil', 'Требуется организация/аффилиация'],
-                ['requireEmail', 'Требуется email'],
-                ['requireAbstract', 'Требуется аннотация'],
-                ['requireKeywords', 'Требуются ключевые слова'],
-                ['requireReferences', 'Требуется список литературы'],
-              ].map(([k, lbl]) => (
-                <label key={k} style={{ display: 'flex', gap: 8, fontSize: 13, cursor: 'pointer' }}>
-                  <input type="checkbox" checked={!!rules[k]} onChange={e => updateRule(k, e.target.checked)} />
-                  {lbl}
-                </label>
-              ))}
+              <label><input type="checkbox" checked={rules.titleLowerCase} onChange={e => updateRule('titleLowerCase', e.target.checked)} /> Название статьи строчными буквами (кроме первого слова/имён собственных)</label>
+              <label><input type="checkbox" checked={rules.headingBoldCenter} onChange={e => updateRule('headingBoldCenter', e.target.checked)} /> Заголовки: полужирные, по центру</label>
+              <label><input type="checkbox" checked={rules.pageNumbers} onChange={e => updateRule('pageNumbers', e.target.checked)} /> Нумерация страниц вверху по центру (кроме 1-й)</label>
+              <label><input type="checkbox" checked={rules.decimalComma} onChange={e => updateRule('decimalComma', e.target.checked)} /> Десятичная запятая (2,5 вместо 2.5)</label>
+              <label><input type="checkbox" checked={rules.quotesRussian} onChange={e => updateRule('quotesRussian', e.target.checked)} /> Кавычки-ёлочки (« »)</label>
+              <label><input type="checkbox" checked={rules.shortDash} onChange={e => updateRule('shortDash', e.target.checked)} /> Короткое тире (–)</label>
+              <label><input type="checkbox" checked={rules.nbspAbbrev} onChange={e => updateRule('nbspAbbrev', e.target.checked)} /> Неразрывный пробел в сокращениях/инициалах</label>
+              <label><input type="checkbox" checked={rules.autoTypography} onChange={e => updateRule('autoTypography', e.target.checked)} /> Применять типографику при предпросмотре/экспорте</label>
+              <label><input type="checkbox" checked={rules.includeEnglishBlock} onChange={e => updateRule('includeEnglishBlock', e.target.checked)} /> Включать английский блок (если найден)</label>
             </div>
 
             <div className="btn-row">
-              <button className="btn" onClick={() => setStep(1)}>← Назад к исходникам</button>
-              <button className="btn blue" onClick={runArticleAnalysis}>
-                Разобрать статью →
-              </button>
+              <button className="btn" onClick={() => setStep(1)}>← Назад</button>
+              <button className="btn blue" onClick={runArticleAnalysis}>Разобрать статью →</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ================= ШАГ 3 ================= */}
+      {/* ШАГ 3 */}
       {step === 3 && doc && (
         <div className="no-print">
           <div className="grid-2">
             <div className="panel">
-              <h3>Структура статьи и недостающие данные</h3>
+              <h3>Структура статьи</h3>
               <div className="hint">
-                Красным/оранжевым выделены поля, требующие внимания. Отредактируйте их — проверка пересчитается сразу.
+                Сноски сохранены отдельно (маркеры в тексте выглядят как <code>{'{{FN:1}}'}</code>). При необходимости их можно отредактировать ниже.
               </div>
 
               <div id="field-udc">
-                <label className="label">УДК</label>
-                <input className="input" value={doc.udc} onChange={e => updateDocField('udc', e.target.value)}
-                       placeholder="Например: 347.73" />
+                <label className="label">Рубрика</label>
+                <input className="input" value={doc.rubric} onChange={e => updateDocField('rubric', e.target.value)} />
+              </div>
+              <div className="field-grid">
+                <div>
+                  <label className="label">УДК</label>
+                  <input className="input" value={doc.udc} onChange={e => updateDocField('udc', e.target.value)} />
+                </div>
+                <div>
+                  <label className="label">DOI</label>
+                  <input className="input" value={doc.doi} onChange={e => updateDocField('doi', e.target.value)} />
+                </div>
               </div>
 
               <div id="field-title">
-                <label className="label">Название статьи</label>
-                <textarea className="textarea" style={{ minHeight: 50 }}
-                          value={doc.title} onChange={e => updateDocField('title', e.target.value)} />
+                <label className="label">Заголовок (RU)</label>
+                <textarea className="textarea" style={{ minHeight: 55 }} value={doc.title} onChange={e => updateDocField('title', e.target.value)} />
               </div>
 
               <div id="field-authors">
-                <label className="label">Авторы</label>
-                <input className="input" value={doc.authors} onChange={e => updateDocField('authors', e.target.value)}
-                       placeholder="Иванов И.И., Петров П.П." />
+                <label className="label">Авторы (RU)</label>
+                <input className="input" value={doc.authors} onChange={e => updateDocField('authors', e.target.value)} />
               </div>
 
               <div id="field-affiliation">
-                <label className="label">Организация / кафедра</label>
-                <input className="input" value={doc.affiliation} onChange={e => updateDocField('affiliation', e.target.value)} />
+                <label className="label">Организация (RU)</label>
+                <textarea className="textarea" value={doc.affiliation} onChange={e => updateDocField('affiliation', e.target.value)} />
               </div>
 
-              <div id="field-email">
-                <label className="label">Контактный email</label>
-                <input className="input" value={doc.email} onChange={e => updateDocField('email', e.target.value)} />
+              <div className="field-grid">
+                <div id="field-email">
+                  <label className="label">Email</label>
+                  <input className="input" value={doc.email} onChange={e => updateDocField('email', e.target.value)} />
+                </div>
+                <div>
+                  <label className="label">ORCID</label>
+                  <input className="input" value={doc.orcid} onChange={e => updateDocField('orcid', e.target.value)} />
+                </div>
               </div>
 
               <div id="field-abstract">
-                <label className="label">Аннотация</label>
+                <label className="label">Аннотация (RU)</label>
                 <textarea className="textarea" value={doc.abstract} onChange={e => updateDocField('abstract', e.target.value)} />
               </div>
 
               <div id="field-keywords">
-                <label className="label">Ключевые слова (через запятую)</label>
-                <input className="input" value={doc.keywords} onChange={e => updateDocField('keywords', e.target.value)} />
+                <label className="label">Ключевые слова (RU)</label>
+                <textarea className="textarea" value={doc.keywords} onChange={e => updateDocField('keywords', e.target.value)} />
+              </div>
+
+              <div>
+                <label className="label">Для цитирования (RU)</label>
+                <textarea className="textarea" value={doc.citation} onChange={e => updateDocField('citation', e.target.value)} />
+              </div>
+
+              <h4>Английский блок</h4>
+              <div>
+                <label className="label">Title (EN)</label>
+                <textarea className="textarea" value={doc.titleEn} onChange={e => updateDocField('titleEn', e.target.value)} />
+              </div>
+              <div>
+                <label className="label">Authors (EN)</label>
+                <input className="input" value={doc.authorsEn} onChange={e => updateDocField('authorsEn', e.target.value)} />
+              </div>
+              <div>
+                <label className="label">Affiliation (EN)</label>
+                <textarea className="textarea" value={doc.affiliationEn} onChange={e => updateDocField('affiliationEn', e.target.value)} />
+              </div>
+              <div>
+                <label className="label">Abstract (EN)</label>
+                <textarea className="textarea" value={doc.abstractEn} onChange={e => updateDocField('abstractEn', e.target.value)} />
+              </div>
+              <div>
+                <label className="label">Keywords (EN)</label>
+                <textarea className="textarea" value={doc.keywordsEn} onChange={e => updateDocField('keywordsEn', e.target.value)} />
               </div>
 
               <div id="field-body">
                 <label className="label">Основной текст</label>
-                <textarea className="textarea" style={{ minHeight: 180 }}
-                          value={doc.body} onChange={e => updateDocField('body', e.target.value)} />
+                <textarea className="textarea" style={{ minHeight: 200 }} value={doc.body} onChange={e => updateDocField('body', e.target.value)} />
               </div>
 
               <div id="field-references">
                 <label className="label">Список литературы</label>
                 <textarea className="textarea" value={doc.references} onChange={e => updateDocField('references', e.target.value)} />
               </div>
+
+              <div id="field-footnotes">
+                <label className="label">Сноски ({doc.footnotes.length})</label>
+                <div className="footnotes-editor">
+                  {doc.footnotes.length === 0 && <div className="hint">Сносок нет</div>}
+                  {doc.footnotes.map(f => (
+                    <div key={f.id} className="footnote-row">
+                      <div className="footnote-num">{f.id}</div>
+                      <textarea className="textarea" style={{ minHeight: 40 }} value={f.text} onChange={e => updateFootnote(f.id, e.target.value)} />
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
 
             <div className="panel">
-              <h3>Замечания анализатора ({issues.length})</h3>
+              <h3>Замечания ({issues.length})</h3>
               {issues.length === 0 ? (
-                <div className="warning-item ok">
-                  <div>✓ Критических замечаний и предупреждений не найдено. Проверьте предпросмотр перед экспортом.</div>
-                </div>
+                <div className="warning-item ok">✓ Критических замечаний нет.</div>
               ) : (
                 <div className="warning-list">
                   {issues.map((it, i) => (
                     <div key={i} className={'warning-item ' + (it.severity === 'error' ? 'error' : 'warn')}>
-                      <div>
-                        <b>{it.severity === 'error' ? 'Ошибка: ' : 'Внимание: '}</b>
-                        {it.message}
-                      </div>
-                      <button className="fix-link" onClick={() => jumpToField(it.field)}>
-                        Исправить →
-                      </button>
+                      <div><b>{it.severity === 'error' ? 'Ошибка: ' : 'Внимание: '}</b>{it.message}</div>
+                      <button className="fix-link" onClick={() => jumpToField(it.field)}>Исправить →</button>
                     </div>
                   ))}
                 </div>
@@ -1163,24 +1910,23 @@ function App() {
 
               <div className="btn-row">
                 <button className="btn" onClick={() => setStep(2)}>← Требования</button>
-                <button className="btn blue" onClick={() => setStep(4)}>
-                  Предпросмотр A4 →
-                </button>
+                <button className="btn amber" onClick={applyTypographyToAll}>✨ Применить типографику</button>
+                <button className="btn blue" onClick={() => setStep(4)}>Предпросмотр A4 →</button>
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* ================= ШАГ 4 ================= */}
+      {/* ШАГ 4 */}
       {step === 4 && doc && (
         <div>
           <div className="panel no-print">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <div>
-                <h3 style={{ margin: 0 }}>Предпросмотр документа (A4)</h3>
+                <h3 style={{ margin: 0 }}>Предпросмотр A4</h3>
                 <div className="hint">
-                  Параметры: {rules.fontFamily} {rules.fontSize}pt · интервал {rules.lineSpacing} · поля {rules.marginLeft}/{rules.marginRight}/{rules.marginTop}/{rules.marginBottom} см
+                  {rules.fontFamily} {rules.fontSize}pt · сноски {rules.footnoteFontSize}pt · интервал {rules.lineSpacing} · поля {rules.marginLeft}/{rules.marginRight}/{rules.marginTop}/{rules.marginBottom} см · отступ {rules.indent} см
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -1188,14 +1934,15 @@ function App() {
                   <input type="checkbox" checked={highlightMissing} onChange={e => setHighlightMissing(e.target.checked)} />
                   Подсвечивать проблемы
                 </label>
-                <button className="btn primary" onClick={exportDocx}>⬇ Скачать Word (.docx)</button>
+                <button className="btn purple" onClick={exportRtf}>⬇ Скачать RTF (со сносками)</button>
+                <button className="btn primary" onClick={exportDocx}>⬇ Word (.docx)</button>
                 <button className="btn blue" onClick={doPrint}>🖨 Печать / PDF</button>
                 <button className="btn amber" onClick={exportReport}>📋 Отчёт (.txt)</button>
               </div>
             </div>
             {issues.length > 0 && (
               <div className="error-banner" style={{ marginTop: 10 }}>
-                Осталось замечаний: {issues.length}. Они подсвечены в документе (красный — отсутствуют данные, жёлтый — предупреждения).
+                Осталось замечаний: {issues.length}. Подсвечены в документе.
               </div>
             )}
             {exportMsg && <div className="error-banner">{exportMsg}</div>}
