@@ -76,6 +76,7 @@
   .btn.amber:hover:not(:disabled) { background: #b87b06; }
   .btn.purple { background: #6e40c9; color: #fff; border-color: #6e40c9; }
   .btn.purple:hover:not(:disabled) { background: #8957e5; }
+  .btn.sm { padding: 5px 10px; font-size: 12px; }
 
   .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 
@@ -119,6 +120,12 @@
 
   .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .field-grid .full { grid-column: 1 / -1; }
+
+  .saved-box {
+    background: #0d1117; border: 1px solid #30363d; border-radius: 8px;
+    padding: 10px; margin-bottom: 12px;
+  }
+  .saved-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
   .preview-wrap {
     background: #21262d; padding: 20px; border-radius: 12px;
@@ -197,32 +204,24 @@
 <div id="root"></div>
 <script type="text/babel" data-presets="react">
 /* @jsxRuntime classic */
-const { useState, useRef } = React;
+const { useState, useEffect, useRef } = React;
 
 /* ============================================================
-   ПРЕСЕТ ДЛЯ ЖУРНАЛА «ПРАВОСУДИЕ» (journalsudya.ru)
+   ХРАНИЛИЩЕ ШАБЛОНОВ ЖУРНАЛОВ (localStorage)
    ============================================================ */
-const PRESET_JUSTICE_TEXT = `- текст набирается в редакторе Microsoft Word, сохраняется с расширением *.doc или *.rtf;
-- шрифт основного текста – Times New Roman, размер (кегль) – 14;
-- шрифт сносок и ссылок – Times New Roman, размер (кегль) – 10;
-- поля: верхнее – 2,5 см, нижнее – 2,0 см, левое – 2,75 см, правое – 2,25 см;
-- стиль – «Обычный» или «Без интервала»;
-- текст выравнивается по ширине страницы;
-- межстрочный интервал (интерлиньяж) – полуторный;
-- абзацный отступ – 1,23 см;
-- нумерация страниц сквозная, арабскими цифрами, по центру верхней части листа, номер на первой странице не проставляется;
-- название статьи набирается строчными буквами;
-- заголовки даются полужирным шрифтом, выравниваются по центру;
-- для десятичного разделения используется запятая;
-- единицы измерения указываются в системе СИ;
-- кавычки – ёлочки (« »), кавычки внутри закавыченного текста – «лапки» (“ ”);
-- в соответствующих случаях используется короткое тире;
-- даты в тексте: 1920 год, 1920-е гг., 1540–1550-е гг., 1 января 2010 г., апрель 2020 года;
-- даты в скобках даются без г.: (1932–1933);
-- сокращения и инициалы даются с принудительным пробелом, например, т. е., т. д., М.Н. Иванов;
-- аббревиатуры расшифровываются при их первом упоминании (например, Уголовный кодекс Российской Федерации, далее – УК РФ);
-- допускается использование римских цифр в следующих случаях: XIX в., Генрих IV и т. п.
-Рисунки, графические изображения, диаграммы, схемы располагаются после текста, который они иллюстрируют. Подписи размещаются под элементами и обозначаются соответствующим образом: Таблица 1, Рисунок 1, Схема 1. Если элемент единственный, то порядковый номер не нужен. Рисунки, диаграммы, схемы выполняются в черно-белом варианте, с использованием при необходимости оттенков серого.`;
+const SAVED_KEY = 'sciformat_saved_journals_v1';
+
+function loadSavedJournals() {
+  try {
+    const raw = localStorage.getItem(SAVED_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr : [];
+  } catch { return []; }
+}
+function persistSavedJournals(list) {
+  try { localStorage.setItem(SAVED_KEY, JSON.stringify(list)); } catch {}
+}
 
 /* ============================================================
    ПРАВИЛА ПО УМОЛЧАНИЮ
@@ -266,15 +265,6 @@ const DEFAULT_RULES = {
 /* ============================================================
    ЧТЕНИЕ DOCX (JSZIP + XML) С СОХРАНЕНИЕМ СНОСОК
    ============================================================ */
-function xmlDecode(s) {
-  return String(s || '')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'");
-}
-
 async function extractDocx(arrayBuffer) {
   if (!window.JSZip) throw new Error('JSZip не загружен');
   const zip = await window.JSZip.loadAsync(arrayBuffer);
@@ -285,7 +275,6 @@ async function extractDocx(arrayBuffer) {
   const xmlDoc = parser.parseFromString(docXmlText, 'application/xml');
   const ns = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
-  // Сноски
   const footnotesMap = {};
   const fnFile = zip.file('word/footnotes.xml');
   if (fnFile) {
@@ -304,26 +293,6 @@ async function extractDocx(arrayBuffer) {
     }
   }
 
-  // Концевые сноски
-  const endnotesMap = {};
-  const enFile = zip.file('word/endnotes.xml');
-  if (enFile) {
-    const enXmlText = await enFile.async('string');
-    const enXml = parser.parseFromString(enXmlText, 'application/xml');
-    const enNodes = enXml.getElementsByTagNameNS(ns, 'endnote');
-    for (let i = 0; i < enNodes.length; i++) {
-      const node = enNodes[i];
-      const id = node.getAttributeNS(ns, 'id') || node.getAttribute('w:id');
-      const type = node.getAttributeNS(ns, 'type') || node.getAttribute('w:type');
-      if (!id || type === 'separator' || type === 'continuationSeparator' || id === '-1' || id === '0') continue;
-      let text = '';
-      const tNodes = node.getElementsByTagNameNS(ns, 't');
-      for (let j = 0; j < tNodes.length; j++) text += tNodes[j].textContent || '';
-      endnotesMap[id] = text.trim();
-    }
-  }
-
-  // Тело документа
   const body = xmlDoc.getElementsByTagNameNS(ns, 'body')[0] || xmlDoc.documentElement;
   const blocks = [];
   const children = body.childNodes;
@@ -349,13 +318,12 @@ async function extractDocx(arrayBuffer) {
             pText += `{{FN:${fid}}}`;
           } else if (rc.localName === 'endnoteReference') {
             const eid = rc.getAttributeNS(ns, 'id') || rc.getAttribute('w:id');
-            pText += `{{EN:${eid}}}`;
+            pText += `{{FN:${eid}}}`;
           } else if (rc.localName === 'drawing' || rc.localName === 'pict') {
             pText += '[РИСУНОК]';
           }
         }
       }
-      // Гиперссылки могут содержать runs, getElementsByTagNameNS их уже захватил
       blocks.push(pText);
     } else if (child.localName === 'tbl') {
       const rows = child.getElementsByTagNameNS(ns, 'tr');
@@ -375,9 +343,8 @@ async function extractDocx(arrayBuffer) {
     }
   }
 
-  // Сливаем пустые абзацы разумно (сохраняем один пустой как разделитель)
   const rawText = blocks.join('\n').replace(/\n{3,}/g, '\n\n');
-  return { rawText, footnotesMap, endnotesMap };
+  return { rawText, footnotesMap };
 }
 
 function parsePlainTextFootnotes(text) {
@@ -434,13 +401,13 @@ function parseRequirements(text, journalName, sampleText) {
   const notes = [];
 
   // Основной шрифт и кегль
-  const mainFontMatch = combined.match(/шрифт\s+основного\s+текста[^.\n]*?(Times New Roman|Arial|Calibri|Georgia|Cambria|PT Serif|Minion Pro)[^.\n]*?(?:размер|кегль)?[^.\n]*?(\d{1,2})/i);
+  const mainFontMatch = combined.match(/шрифт\s+основного\s+текста[^.;\n]*?(Times New Roman|Arial|Calibri|Georgia|Cambria|PT Serif|Minion Pro)[^.;\n]*?(?:размер|кегль)?[^.;\n]*?(\d{1,2})/i);
   if (mainFontMatch) {
     rules.fontFamily = mainFontMatch[1];
     rules.fontSize = parseInt(mainFontMatch[2], 10);
     notes.push(`Шрифт основного текста: ${rules.fontFamily}, ${rules.fontSize} pt`);
   } else {
-    const fMatch = combined.match(/(Times New Roman|Arial|Calibri|Georgia|Cambria|PT Serif|Minion Pro)[^.\n]{0,30}?(\d{1,2})/i);
+    const fMatch = combined.match(/(Times New Roman|Arial|Calibri|Georgia|Cambria|PT Serif|Minion Pro)[^.;\n]{0,30}?(\d{1,2})/i);
     if (fMatch) {
       rules.fontFamily = fMatch[1];
       rules.fontSize = parseInt(fMatch[2], 10);
@@ -449,7 +416,7 @@ function parseRequirements(text, journalName, sampleText) {
   }
 
   // Шрифт сносок
-  const fnMatch = combined.match(/шрифт\s+сносок[^.\n]*?(?:размер|кегль)?[^.\n]*?(\d{1,2})/i);
+  const fnMatch = combined.match(/шрифт\s+сносок[^.;\n]*?(?:размер|кегль)?[^.;\n]*?(\d{1,2})/i);
   if (fnMatch) {
     rules.footnoteFontSize = parseInt(fnMatch[1], 10);
     notes.push(`Шрифт сносок: ${rules.footnoteFontSize} pt`);
@@ -491,23 +458,23 @@ function parseRequirements(text, journalName, sampleText) {
   }
 
   // Строчные в названии
-  if (/название\s+статьи[^.\n]*строчн/i.test(combined)) {
+  if (/название\s+статьи[^.;\n]*строчн/i.test(combined)) {
     rules.titleLowerCase = true;
     notes.push('Название статьи: строчными буквами');
   }
 
   // Заголовки
-  if (/заголовки[^.\n]*полужирн/i.test(combined) || /заголовки[^.\n]*по\s+центру/i.test(combined)) {
+  if (/заголовки[^.;\n]*полужирн/i.test(combined) || /заголовки[^.;\n]*по\s+центру/i.test(combined)) {
     rules.headingBoldCenter = true;
     notes.push('Заголовки: полужирные, по центру');
   }
 
   // Типографика
-  if (/десятичн[а-я]*\s+разделен[а-я]*[^.\n]*запят/i.test(combined)) {
+  if (/десятичн[а-я]*\s+разделен[а-я]*[^.;\n]*запят/i.test(combined)) {
     rules.decimalComma = true;
     notes.push('Десятичный разделитель: запятая');
   }
-  if (/кавычки[^.\n]*ёлочк/i.test(combined)) {
+  if (/кавычки[^.;\n]*ёлочк/i.test(combined)) {
     rules.quotesRussian = true;
     notes.push('Кавычки: ёлочки (« »), вложенные — “ ”');
   }
@@ -564,10 +531,11 @@ function applyTypography(text, rules) {
     });
   }
   if (rules.nbspAbbrev) {
-    s = s.replace(/\bт\.\s*е\./g, 'т.\u00A0е.')
-         .replace(/\bт\.\s*д\./g, 'т.\u00A0д.')
-         .replace(/\bт\.\s*п\./g, 'т.\u00A0п.')
-         .replace(/([А-ЯЁ])\.\s*([А-ЯЁ])\./g, '$1.\u00A0$2.\u00A0');
+    // Без \b, т.к. \b в JS не работает для кириллицы
+    s = s.replace(/(^|[\s(])т\.\s*е\./g, '$1т.\u00A0е.')
+         .replace(/(^|[\s(])т\.\s*д\./g, '$1т.\u00A0д.')
+         .replace(/(^|[\s(])т\.\s*п\./g, '$1т.\u00A0п.')
+         .replace(/(^|[\s(])([А-ЯЁ])\.\s*([А-ЯЁ])\./g, '$1$2.\u00A0$3.\u00A0');
   }
 
   protectedArr.forEach((val, idx) => {
@@ -577,7 +545,7 @@ function applyTypography(text, rules) {
 }
 
 /* ============================================================
-   РАЗБОР СТРУКТУРЫ СТАТЬИ (С УЧЁТОМ РУБРИК, УДК, АНГЛ. БЛОКА, СНОСОК)
+   РАЗБОР СТРУКТУРЫ СТАТЬИ (ИСПРАВЛЕНЫ КИРИЛЛИЧЕСКИЕ ГРАНИЦЫ)
    ============================================================ */
 function parseArticleSmart(rawText, footnotesMapInput) {
   const footnotesMap = { ...(footnotesMapInput || {}) };
@@ -618,16 +586,17 @@ function parseArticleSmart(rawText, footnotesMapInput) {
     return -1;
   };
 
-  const idxAbstractRu = findIdx(/^Аннотация\b/i);
-  const idxKeywordsRu = findIdx(/^Ключевые\s+слова\b/i);
-  const idxCitationRu = findIdx(/^Для\s+цитирования\b/i);
-  const idxOriginalEn = findIdx(/^Original\s+article\b/i);
+  // ВАЖНО: после кириллицы используем (?=[\s.:;,\-–—]|$), а НЕ \b
+  const idxAbstractRu = findIdx(/^Аннотация(?=[\s.:;,\-–—]|$)/i);
+  const idxKeywordsRu = findIdx(/^Ключевые\s+слова(?=[\s.:;,\-–—]|$)/i);
+  const idxCitationRu = findIdx(/^Для\s+цитирования(?=[\s.:;,\-–—]|$)/i);
+  const idxOriginalEn = findIdx(/^Original\s+article(?=[\s.:;,\-–—]|$)/i);
   const idxTitleEn = findIdx(/^Заголовок\s+на\s+англ/i);
   const idxAffilEn = findIdx(/^Место\s+работы\s+на\s+англ/i);
-  const idxAbstractEn = findIdx(/^Abstract\b/i);
-  const idxKeywordsEn = findIdx(/^Keywords\b/i);
-  const idxCitationEn = findIdx(/^For\s+citation\b/i);
-  const idxReferences = findIdx(/^(?:Список\s+литературы|Литература|References|Библиографический\s+список)\b/i);
+  const idxAbstractEn = findIdx(/^Abstract(?=[\s.:;,\-–—]|$)/i);
+  const idxKeywordsEn = findIdx(/^Keywords(?=[\s.:;,\-–—]|$)/i);
+  const idxCitationEn = findIdx(/^For\s+citation(?=[\s.:;,\-–—]|$)/i);
+  const idxReferences = findIdx(/^(?:Список\s+литературы|Литература|References|Библиографический\s+список)(?=[\s.:;,\-–—]|$)/i);
 
   const headerEnd = idxAbstractRu > 0 ? idxAbstractRu : Math.min(lines.length, 30);
   const headerText = lines.slice(0, headerEnd).join('\n');
@@ -658,7 +627,7 @@ function parseArticleSmart(rawText, footnotesMapInput) {
     }
   }
   if (!title) {
-    const sciIdx = findIdx(/^Научная\s+статья\b/i);
+    const sciIdx = findIdx(/^Научная\s+статья(?=[\s.:;,\-–—]|$)/i);
     if (sciIdx !== -1 && sciIdx + 1 < lines.length) {
       title = lines[sciIdx + 1].trim();
       titleLineIdx = sciIdx + 1;
@@ -676,7 +645,7 @@ function parseArticleSmart(rawText, footnotesMapInput) {
     for (let i = titleLineIdx + 1; i < blockEnd; i++) {
       const l = lines[i].trim();
       if (!l) continue;
-      if (/^Научная\s+статья$/i.test(l)) continue;
+      if (/^Научная\s+статья(?=[\s.:;,\-–—]|$)/i.test(l)) continue;
       candidates.push(l);
     }
     const authorLines = [];
@@ -759,7 +728,7 @@ function parseArticleSmart(rawText, footnotesMapInput) {
     for (let i = enStart; i < enEnd; i++) {
       const l = lines[i].trim();
       if (!l) continue;
-      if (/^Original\s+article$/i.test(l)) continue;
+      if (/^Original\s+article(?=[\s.:;,\-–—]|$)/i.test(l)) continue;
       const isAffilEn = /(Branch|University|Institute|Academy|Russia|Moscow|Department|professor|Doctor|@|orcid)/i.test(l);
       if (!isAffilEn) enAuthorLines.push(l);
     }
@@ -884,20 +853,19 @@ function analyzeDocument(doc, rules) {
     }
   }
 
-  if (rules.requireReferences && !doc.references.trim()) {
-    issues.push({ field: 'references', severity: 'error', message: 'Не найден список литературы' });
+  if (rules.requireReferences && !doc.references.trim() && (doc.footnotes || []).length === 0) {
+    issues.push({ field: 'references', severity: 'error', message: 'Не найден список литературы и нет сносок' });
   }
 
   if (!doc.body.trim()) {
     issues.push({ field: 'body', severity: 'error', message: 'Основной текст статьи пуст' });
   }
 
-  // Проверка цитирования в тексте
   if (doc.body.trim() && /ГОСТ/i.test(rules.citationStyle)) {
-    if (!/\[\d+(?:[,;\s]|–|-|—)/.test(doc.body)) {
+    if (!/\[\d+(?:[,;\s]|–|-|—)/.test(doc.body) && (doc.footnotes || []).length === 0) {
       issues.push({
         field: 'body', severity: 'warn',
-        message: 'В тексте не найдены ссылки вида [1], [2, с. 15] — проверьте ГОСТ',
+        message: 'В тексте не найдены ссылки [1] и нет сносок — проверьте ГОСТ',
       });
     }
   }
@@ -958,9 +926,6 @@ function FilePicker({ label, accept, onLoaded, loadedInfo, placeholder }) {
   );
 }
 
-/* ============================================================
-   РЕНДЕР ТЕКСТА СО СНОСКАМИ
-   ============================================================ */
 function renderTextWithFootnotes(text, rules, footnotesMap) {
   if (!text) return null;
   const parts = String(text).split(/(\{\{FN:\d+\}\})/g);
@@ -1021,15 +986,13 @@ function PaperPreview({ doc, rules, issues, highlightMissing }) {
   const footnotesMap = {};
   (doc.footnotes || []).forEach(f => { footnotesMap[String(f.id)] = f.text; });
 
-  // Разбиваем тело на абзацы
   const bodyParagraphs = (doc.body || '').split(/\n+/).map(p => p.trim()).filter(Boolean);
   const refLines = (doc.references || '').split(/\n+/).map(p => p.trim()).filter(Boolean);
 
   const renderBodyParagraph = (p, i) => {
-    // Заголовок: короткая строка с номером раздела или типичный заголовок
     const isHeading = rules.headingBoldCenter && (
       /^\d+(?:\.\d+)*\.?\s+[А-ЯЁA-Z]/.test(p) && p.length < 140 && !/[.;]$/.test(p) ||
-      /^(Введение|Заключение|Выводы|Список литературы|References|Материалы и методы|Результаты|Обсуждение)\b/i.test(p) ||
+      /^(Введение|Заключение|Выводы|Список литературы|References|Материалы и методы|Результаты|Обсуждение)(?=[\s.:;,\-–—]|$)/i.test(p) ||
       (p.length < 90 && !/[.,;]$/.test(p) && /^[А-ЯЁA-Z]/.test(p))
     );
     if (isHeading) {
@@ -1056,7 +1019,6 @@ function PaperPreview({ doc, rules, issues, highlightMissing }) {
 
   return (
     <div className="paper" style={paperStyle}>
-      {/* Рубрика / УДК / DOI */}
       {(doc.rubric || doc.udc || doc.doi) && (
         <div className="doc-meta-top" style={{ textAlign: 'left', marginBottom: 8 }}>
           <div style={{ textAlign: 'left', fontWeight: 600 }}>
@@ -1069,19 +1031,16 @@ function PaperPreview({ doc, rules, issues, highlightMissing }) {
         </div>
       )}
 
-      {/* Если рубрики нет, но УДК есть — покажем справа */}
       {!doc.rubric && !doc.doi && doc.udc && (
         <div className="doc-udc" style={{ textAlign: 'right', fontWeight: 'bold', marginBottom: 6 }}>
           УДК {doc.udc}
         </div>
       )}
 
-      {/* Заголовок */}
       <h1 className="doc-title" style={{ fontSize: `${rules.fontSize + 2}pt`, textAlign: 'center', fontWeight: 'bold' }}>
         {renderText(doc.title, 'title', 'НАЗВАНИЕ СТАТЬИ')}
       </h1>
 
-      {/* Авторы и организация */}
       <div className="doc-authors" style={{ textAlign: authorAlign, fontWeight: 'bold', marginBottom: 4 }}>
         {renderText(doc.authors, 'authors', 'Ф.И.О. авторов')}
       </div>
@@ -1099,7 +1058,6 @@ function PaperPreview({ doc, rules, issues, highlightMissing }) {
         )}
       </div>
 
-      {/* Аннотация */}
       <div className="doc-abstract" style={{ textAlign: 'justify' }}>
         <b>Аннотация.</b>{' '}
         {doc.abstract
@@ -1107,7 +1065,6 @@ function PaperPreview({ doc, rules, issues, highlightMissing }) {
           : renderText('', 'abstract', 'Текст аннотации')}
       </div>
 
-      {/* Ключевые слова */}
       <div className="doc-keywords" style={{ textAlign: 'justify' }}>
         <b><i>Ключевые слова:</i></b>{' '}
         {doc.keywords
@@ -1115,14 +1072,12 @@ function PaperPreview({ doc, rules, issues, highlightMissing }) {
           : renderText('', 'keywords', 'ключевые слова через запятую')}
       </div>
 
-      {/* Для цитирования */}
       {doc.citation && (
         <div className="doc-citation" style={{ fontStyle: 'italic', textAlign: 'justify' }}>
           <b>Для цитирования:</b> {rules.autoTypography ? applyTypography(doc.citation, rules) : doc.citation}
         </div>
       )}
 
-      {/* Английский блок */}
       {rules.includeEnglishBlock && (doc.titleEn || doc.abstractEn || doc.keywordsEn) && (
         <div className="doc-en-block">
           {doc.titleEn && (
@@ -1158,7 +1113,6 @@ function PaperPreview({ doc, rules, issues, highlightMissing }) {
         </div>
       )}
 
-      {/* Основной текст */}
       <div className="doc-body">
         {bodyParagraphs.length > 0 ? (
           bodyParagraphs.map(renderBodyParagraph)
@@ -1169,7 +1123,6 @@ function PaperPreview({ doc, rules, issues, highlightMissing }) {
         )}
       </div>
 
-      {/* Сноски */}
       {doc.footnotes && doc.footnotes.length > 0 && (
         <div className="footnotes-block" style={{ fontSize: `${rules.footnoteFontSize}pt`, lineHeight: 1.25 }}>
           <div style={{ fontWeight: 'bold', marginBottom: 4, fontSize: `${rules.footnoteFontSize}pt` }}>Сноски</div>
@@ -1182,7 +1135,6 @@ function PaperPreview({ doc, rules, issues, highlightMissing }) {
         </div>
       )}
 
-      {/* Список литературы */}
       <div className="doc-refs">
         <div style={{ fontWeight: 'bold', textAlign: 'center', marginBottom: 6 }}>Список литературы</div>
         {refLines.length > 0 ? (
@@ -1200,7 +1152,7 @@ function PaperPreview({ doc, rules, issues, highlightMissing }) {
 }
 
 /* ============================================================
-   ЭКСПОРТ RTF (С НАСТОЯЩИМИ СНОСКАМИ И НУМЕРАЦИЕЙ СТРАНИЦ)
+   ЭКСПОРТ RTF
    ============================================================ */
 function rtfEscape(s) {
   if (!s) return '';
@@ -1243,7 +1195,6 @@ function renderRtfTextWithFootnotes(text, rules, footnotesMap) {
 
 function generateRtf(doc, rules) {
   const fs = (rules.fontSize || 14) * 2;
-  const fnFs = (rules.footnoteFontSize || 10) * 2;
   const titleFs = (rules.fontSize + 2) * 2;
   const sl = Math.round(240 * (rules.lineSpacing || 1.5));
   const indentTw = cmToTwips(rules.indent);
@@ -1262,7 +1213,6 @@ function generateRtf(doc, rules) {
     lines.push('{\\headerf\\pard\\qc\\f0\\fs20 }');
   }
 
-  // Рубрика / УДК / DOI
   if (doc.rubric || doc.udc || doc.doi) {
     const meta = [];
     if (doc.rubric) meta.push('Рубрика: ' + doc.rubric);
@@ -1271,12 +1221,10 @@ function generateRtf(doc, rules) {
     lines.push(`\\pard\\ql\\f0\\fs${fs} ${rtfEscape(meta.join('   '))}\\par`);
   }
 
-  // Заголовок
   if (doc.title) {
     lines.push(`\\pard\\qc\\sl${sl}\\slmult1\\b\\f0\\fs${titleFs} ${rtfEscape(applyTypography(doc.title, rules))}\\b0\\par`);
   }
 
-  // Авторы
   const align = rules.authorBlockAlign === 'right' ? '\\qr' : '\\qc';
   if (doc.authors) {
     lines.push(`\\pard${align}\\f0\\fs${fs}\\b ${rtfEscape(doc.authors)}\\b0\\par`);
@@ -1291,22 +1239,18 @@ function generateRtf(doc, rules) {
     lines.push(`\\pard${align}\\f0\\fs${fs}\\i ${rtfEscape(doc.orcid)}\\i0\\par`);
   }
 
-  // Аннотация
   if (doc.abstract) {
     lines.push(`\\pard\\qj\\sl${sl}\\slmult1\\fi${indentTw}\\f0\\fs${fs} \\b Аннотация.\\b0 ${renderRtfTextWithFootnotes(doc.abstract, rules, footnotesMap)}\\par`);
   }
 
-  // Ключевые слова
   if (doc.keywords) {
     lines.push(`\\pard\\qj\\sl${sl}\\slmult1\\fi${indentTw}\\f0\\fs${fs} \\b\\i Ключевые слова:\\i0\\b0 ${rtfEscape(applyTypography(doc.keywords, rules))}\\par`);
   }
 
-  // Для цитирования
   if (doc.citation) {
     lines.push(`\\pard\\qj\\f0\\fs${fs}\\i Для цитирования: ${rtfEscape(applyTypography(doc.citation, rules))}\\i0\\par`);
   }
 
-  // Английский блок
   if (rules.includeEnglishBlock && (doc.titleEn || doc.abstractEn || doc.keywordsEn)) {
     if (doc.titleEn) {
       lines.push(`\\pard\\qc\\sl${sl}\\slmult1\\b\\f0\\fs${fs} ${rtfEscape(doc.titleEn)}\\b0\\par`);
@@ -1328,12 +1272,11 @@ function generateRtf(doc, rules) {
     }
   }
 
-  // Тело
   const bodyParagraphs = (doc.body || '').split(/\n+/).map(p => p.trim()).filter(Boolean);
   for (const p of bodyParagraphs) {
     const isHeading = rules.headingBoldCenter && (
       /^\d+(?:\.\d+)*\.?\s+[А-ЯЁA-Z]/.test(p) && p.length < 140 && !/[.;]$/.test(p) ||
-      /^(Введение|Заключение|Выводы|Материалы и методы|Результаты|Обсуждение)\b/i.test(p)
+      /^(Введение|Заключение|Выводы|Материалы и методы|Результаты|Обсуждение)(?=[\s.:;,\-–—]|$)/i.test(p)
     );
     if (isHeading) {
       lines.push(`\\pard\\qc\\b\\f0\\fs${fs} ${rtfEscape(p)}\\b0\\par`);
@@ -1344,7 +1287,6 @@ function generateRtf(doc, rules) {
     }
   }
 
-  // Список литературы
   const refLines = (doc.references || '').split(/\n+/).map(p => p.trim()).filter(Boolean);
   if (refLines.length > 0) {
     lines.push(`\\pard\\qc\\b\\f0\\fs${fs} Список литературы\\b0\\par`);
@@ -1380,18 +1322,21 @@ function App() {
   const [highlightMissing, setHighlightMissing] = useState(true);
   const [exportMsg, setExportMsg] = useState('');
 
-  function updateRule(key, value) {
-    setRules(prev => ({ ...prev, [key]: value }));
-    if (doc) {
-      const nextDoc = { ...doc };
-      setIssues(analyzeDocument(nextDoc, { ...rules, [key]: value }));
-    }
-  }
+  // Сохранённые шаблоны журналов
+  const [savedJournals, setSavedJournals] = useState(() => loadSavedJournals());
+  const [selectedSavedId, setSelectedSavedId] = useState('');
+  const [templateMsg, setTemplateMsg] = useState('');
 
-  function loadJusticePreset() {
-    setJournalName('Правосудие / Justice');
-    setReqText(PRESET_JUSTICE_TEXT);
-    setReqFileName('preset_journalsudya.txt');
+  useEffect(() => {
+    persistSavedJournals(savedJournals);
+  }, [savedJournals]);
+
+  function updateRule(key, value) {
+    const nextRules = { ...rules, [key]: value };
+    setRules(nextRules);
+    if (doc) {
+      setIssues(analyzeDocument(doc, nextRules));
+    }
   }
 
   function runRequirementsAnalysis() {
@@ -1455,9 +1400,7 @@ function App() {
     }, 100);
   }
 
-  function doPrint() {
-    window.print();
-  }
+  function doPrint() { window.print(); }
 
   function downloadFile(content, filename, mime) {
     const blob = new Blob([content], { type: mime });
@@ -1471,6 +1414,88 @@ function App() {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     }, 1000);
+  }
+
+  /* -------- Шаблоны журналов -------- */
+  function saveCurrentJournalTemplate() {
+    const name = (journalName || '').trim();
+    if (!name) {
+      setTemplateMsg('Укажите название журнала, чтобы сохранить шаблон.');
+      return;
+    }
+    if (!reqText.trim()) {
+      setTemplateMsg('Нет текста требований для сохранения.');
+      return;
+    }
+    const parsed = parseRequirements(reqText, name, sampleText);
+    const newItem = {
+      id: selectedSavedId || ('j_' + Date.now().toString(36)),
+      name,
+      reqText,
+      sampleText,
+      rules: parsed.rules,
+      notes: parsed.notes,
+      updatedAt: new Date().toISOString(),
+    };
+    setSavedJournals(prev => {
+      const without = prev.filter(x => x.id !== newItem.id);
+      return [newItem, ...without];
+    });
+    setSelectedSavedId(newItem.id);
+    setRules(parsed.rules);
+    setRuleNotes(parsed.notes);
+    setTemplateMsg(`Шаблон «${name}» сохранён.`);
+  }
+
+  function loadSavedTemplate(id) {
+    const item = savedJournals.find(x => x.id === id);
+    if (!item) return;
+    setSelectedSavedId(item.id);
+    setJournalName(item.name);
+    setReqText(item.reqText || '');
+    setReqFileName('шаблон: ' + item.name);
+    setSampleText(item.sampleText || '');
+    setRules({ ...DEFAULT_RULES, ...(item.rules || {}) });
+    setRuleNotes(item.notes || []);
+    setTemplateMsg(`Загружен шаблон «${item.name}».`);
+  }
+
+  function deleteSavedTemplate() {
+    if (!selectedSavedId) return;
+    const item = savedJournals.find(x => x.id === selectedSavedId);
+    if (!confirm(`Удалить сохранённый шаблон «${item ? item.name : ''}»?`)) return;
+    setSavedJournals(prev => prev.filter(x => x.id !== selectedSavedId));
+    setSelectedSavedId('');
+    setTemplateMsg('Шаблон удалён.');
+  }
+
+  function exportTemplatesJson() {
+    downloadFile(
+      JSON.stringify(savedJournals, null, 2),
+      'sciformat_journals.json',
+      'application/json;charset=utf-8'
+    );
+  }
+
+  async function importTemplatesJson(file) {
+    try {
+      const text = await file.text();
+      const arr = JSON.parse(text);
+      if (!Array.isArray(arr)) throw new Error('Ожидался массив шаблонов');
+      setSavedJournals(prev => {
+        const map = new Map(prev.map(x => [x.id, x]));
+        for (const item of arr) {
+          if (item && item.name) {
+            const id = item.id || ('j_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5));
+            map.set(id, { ...item, id });
+          }
+        }
+        return Array.from(map.values());
+      });
+      setTemplateMsg('Шаблоны импортированы.');
+    } catch (e) {
+      setTemplateMsg('Ошибка импорта: ' + e.message);
+    }
   }
 
   function exportRtf() {
@@ -1577,7 +1602,7 @@ function App() {
       <div className="top-header no-print">
         <div className="brand">
           <h1>📄 ФормАт</h1>
-          <div className="sub">Оформление научных статей под требования журнала · с сохранением сносок</div>
+          <div className="sub">Оформление научных статей под требования журнала · с сохранением сносок и шаблонов</div>
         </div>
         <div className="steps">
           <button className={'step-btn' + (step === 1 ? ' active' : '')} onClick={() => setStep(1)}>
@@ -1623,10 +1648,66 @@ function App() {
 
             <div className="panel">
               <h3>2. Журнал и требования</h3>
-              <div className="btn-row" style={{ marginTop: 0 }}>
-                <button type="button" className="btn purple" onClick={loadJusticePreset}>
-                  📋 Подставить требования журнала «Правосудие» (journalsudya.ru)
-                </button>
+
+              {/* Сохранённые шаблоны */}
+              <div className="saved-box">
+                <label className="label" style={{ marginTop: 0 }}>Сохранённые требования журналов</label>
+                {savedJournals.length === 0 ? (
+                  <div className="hint">
+                    Пока нет сохранённых шаблонов. Вставьте требования и нажмите «Сохранить как шаблон», чтобы не загружать их в следующий раз.
+                  </div>
+                ) : (
+                  <div className="saved-row">
+                    <select
+                      className="select"
+                      style={{ flex: 1, minWidth: 180 }}
+                      value={selectedSavedId}
+                      onChange={e => {
+                        const id = e.target.value;
+                        setSelectedSavedId(id);
+                        if (id) loadSavedTemplate(id);
+                      }}
+                    >
+                      <option value="">— выберите сохранённый журнал —</option>
+                      {savedJournals.map(j => (
+                        <option key={j.id} value={j.id}>
+                          {j.name} ({new Date(j.updatedAt).toLocaleDateString('ru-RU')})
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="btn sm danger"
+                      disabled={!selectedSavedId}
+                      onClick={deleteSavedTemplate}
+                      style={{ background: '#da3633', borderColor: '#da3633' }}
+                    >
+                      🗑
+                    </button>
+                  </div>
+                )}
+                <div className="btn-row" style={{ marginTop: 8 }}>
+                  <button type="button" className="btn sm" onClick={saveCurrentJournalTemplate}>
+                    💾 Сохранить как шаблон
+                  </button>
+                  <button type="button" className="btn sm" onClick={exportTemplatesJson} disabled={savedJournals.length === 0}>
+                    ⬇ Экспорт JSON
+                  </button>
+                  <label className="btn sm" style={{ cursor: 'pointer', margin: 0 }}>
+                    ⬆ Импорт JSON
+                    <input
+                      type="file"
+                      accept=".json"
+                      style={{ display: 'none' }}
+                      onChange={e => {
+                        const f = e.target.files && e.target.files[0];
+                        if (f) importTemplatesJson(f);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                </div>
+                {templateMsg && <div className="hint" style={{ color: '#7ee787' }}>{templateMsg}</div>}
               </div>
 
               <label className="label">Название журнала</label>
@@ -1668,7 +1749,16 @@ function App() {
       {step === 2 && (
         <div className="no-print">
           <div className="panel">
-            <h3>Анализ требований {journalName ? `«${journalName}»` : ''}</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <h3 style={{ margin: 0 }}>Анализ требований {journalName ? `«${journalName}»` : ''}</h3>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="btn sm" onClick={saveCurrentJournalTemplate}>
+                  💾 Сохранить/обновить шаблон
+                </button>
+              </div>
+            </div>
+            {templateMsg && <div className="hint" style={{ color: '#7ee787', marginBottom: 6 }}>{templateMsg}</div>}
+
             {ruleNotes.length > 0 && (
               <div>
                 <div className="hint">Распознано из требований:</div>
@@ -1762,7 +1852,7 @@ function App() {
 
             <h4>Типографика и оформление</h4>
             <div className="checkboxes" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <label><input type="checkbox" checked={rules.titleLowerCase} onChange={e => updateRule('titleLowerCase', e.target.checked)} /> Название статьи строчными буквами (кроме первого слова/имён собственных)</label>
+              <label><input type="checkbox" checked={rules.titleLowerCase} onChange={e => updateRule('titleLowerCase', e.target.checked)} /> Название статьи строчными буквами</label>
               <label><input type="checkbox" checked={rules.headingBoldCenter} onChange={e => updateRule('headingBoldCenter', e.target.checked)} /> Заголовки: полужирные, по центру</label>
               <label><input type="checkbox" checked={rules.pageNumbers} onChange={e => updateRule('pageNumbers', e.target.checked)} /> Нумерация страниц вверху по центру (кроме 1-й)</label>
               <label><input type="checkbox" checked={rules.decimalComma} onChange={e => updateRule('decimalComma', e.target.checked)} /> Десятичная запятая (2,5 вместо 2.5)</label>
@@ -1788,7 +1878,7 @@ function App() {
             <div className="panel">
               <h3>Структура статьи</h3>
               <div className="hint">
-                Сноски сохранены отдельно (маркеры в тексте выглядят как <code>{'{{FN:1}}'}</code>). При необходимости их можно отредактировать ниже.
+                Сноски сохранены отдельно (маркеры в тексте выглядят как <code>{'{{FN:1}}'}</code>).
               </div>
 
               <div id="field-udc">
