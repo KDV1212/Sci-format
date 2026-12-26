@@ -77,6 +77,8 @@
   .btn.purple { background: #6e40c9; color: #fff; border-color: #6e40c9; }
   .btn.purple:hover:not(:disabled) { background: #8957e5; }
   .btn.sm { padding: 5px 10px; font-size: 12px; }
+  .btn.danger { background: #da3633; border-color: #da3633; color: #fff; }
+  .btn.danger:hover:not(:disabled) { background: #f85149; }
 
   .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 
@@ -163,6 +165,8 @@
   }
   .paper .doc-refs { margin-top: 16px; border-top: 1px solid #ccc; padding-top: 8px; }
   .paper .doc-refs p { text-indent: 0; margin-bottom: 4px; text-align: left; }
+  .paper .extra-block { margin-top: 12px; }
+  .paper .extra-block .extra-title { font-weight: bold; margin-bottom: 4px; }
   .paper .footnotes-block {
     margin-top: 20px; padding-top: 8px; border-top: 1px solid #999;
     text-align: left;
@@ -242,6 +246,8 @@ const DEFAULT_RULES = {
   abstractMax: 250,
   keywordsMin: 3,
   keywordsMax: 7,
+
+  // Обязательные блоки
   requireUdc: true,
   requireTitle: true,
   requireAuthors: true,
@@ -250,6 +256,17 @@ const DEFAULT_RULES = {
   requireAbstract: true,
   requireKeywords: true,
   requireReferences: true,
+  requireBody: true,
+
+  // Структура EN
+  includeEnglishBlock: true,
+  requireTitleEn: true,
+  requireAuthorEn: true,
+  requireAffilEn: true,
+  requireAbstractEn: true,
+  requireKeywordsEn: true,
+
+  // Типографика
   titleLowerCase: true,
   headingBoldCenter: true,
   pageNumbers: true,
@@ -259,7 +276,16 @@ const DEFAULT_RULES = {
   nbspAbbrev: true,
   authorBlockAlign: 'center',
   autoTypography: true,
-  includeEnglishBlock: true,
+
+  // Дополнительные (служебные) блоки из исходника — по умолчанию выключены
+  includeAuthorInfoRu: false,
+  includeConflictRu: false,
+  includeDeadlinesRu: false,
+  includeFundingRu: false,
+  includeAuthorInfoEn: false,
+  includeConflictEn: false,
+  includeDeadlinesEn: false,
+  includeFundingEn: false,
 };
 
 /* ============================================================
@@ -388,7 +414,7 @@ async function readAnyFile(file) {
 }
 
 /* ============================================================
-   АНАЛИЗ ТРЕБОВАНИЙ
+   АНАЛИЗ ТРЕБОВАНИЙ (ОФОРМЛЕНИЕ)
    ============================================================ */
 function parseRequirements(text, journalName, sampleText) {
   const raw = `${journalName || ''}\n${text || ''}\n${sampleText || ''}`;
@@ -505,20 +531,147 @@ function parseRequirements(text, journalName, sampleText) {
 }
 
 /* ============================================================
-   ТИПОГРАФИКА
+   АНАЛИЗ ТРЕБОВАНИЙ К СОДЕРЖАНИЮ / СТРУКТУРЕ
    ============================================================ */
-function applyTypography(text, rules) {
+function parseStructureRequirements(text) {
+  const rulesPatch = {};
+  const notes = [];
+  const src = (text || '').replace(/\r\n/g, '\n').replace(/\u00A0/g, ' ').trim();
+  if (!src) return { rulesPatch, notes };
+
+  const lower = src.toLowerCase();
+
+  // Базовые блоки
+  if (/удк|udc/.test(lower)) { rulesPatch.requireUdc = true; notes.push('Структура: УДК'); }
+  if (/(?:название|заголовок).*(?:русск|ru)/.test(lower) || /^.*название\s+статьи\s+на\s+русском/im.test(src)) {
+    rulesPatch.requireTitle = true;
+    notes.push('Структура: Название RU');
+  }
+  if (/информаци[яи]\s+об\s+авторе.*русск|сведения\s+об\s+авторе|автор.*русск/.test(lower)) {
+    rulesPatch.requireAuthors = true;
+    rulesPatch.requireAffil = true;
+    notes.push('Структура: Информация об авторе RU');
+  }
+  if (/аннотаци[яи].*русск|аннотация\s*\(на\s+русском\)/.test(lower) || /^\s*\d+[\.\)]\s*аннотация/im.test(src)) {
+    rulesPatch.requireAbstract = true;
+    notes.push('Структура: Аннотация RU');
+  }
+  if (/ключев[а-я]*\s*слов[а-я]*.*русск|ключевые\s+слова\s*\(на\s+русском\)/.test(lower)) {
+    rulesPatch.requireKeywords = true;
+    notes.push('Структура: Ключевые слова RU');
+  }
+
+  // Английский блок
+  const hasTitleEn = /(?:название|заголовок).*англ|title\s*\(en\)|название\s+статьи\s+на\s+английском/i.test(src);
+  const hasAbstractEn = /\babstract\b/i.test(src);
+  const hasKeywordsEn = /\bkeywords\b/i.test(src);
+  const hasAuthorEn = /(?:информаци[яи]\s+об\s+авторе.*англ|author\s+information|information\s+about\s+the\s+author)/i.test(src);
+
+  if (hasTitleEn || hasAbstractEn || hasKeywordsEn || hasAuthorEn) {
+    rulesPatch.includeEnglishBlock = true;
+    rulesPatch.requireTitleEn = hasTitleEn;
+    rulesPatch.requireAbstractEn = hasAbstractEn;
+    rulesPatch.requireKeywordsEn = hasKeywordsEn;
+    rulesPatch.requireAuthorEn = hasAuthorEn;
+    rulesPatch.requireAffilEn = hasAuthorEn;
+    if (hasTitleEn) notes.push('Структура: Название EN');
+    if (hasAuthorEn) notes.push('Структура: Информация об авторе EN');
+    if (hasAbstractEn) notes.push('Структура: Abstract');
+    if (hasKeywordsEn) notes.push('Структура: Keywords');
+  }
+
+  // Основная часть и список литературы
+  if (/основн(?:ая|ой)\s+часть|основной\s+текст|текст\s+статьи/i.test(src)) {
+    rulesPatch.requireBody = true;
+    notes.push('Структура: Основная часть');
+  }
+  if (/библиограф|список\s+литературы|references/i.test(src)) {
+    rulesPatch.requireReferences = true;
+    notes.push('Структура: Библиографический список');
+  }
+
+  // Служебные блоки (по умолчанию выключены, включаются только если явно требуются)
+  rulesPatch.includeAuthorInfoRu = /информаци[яи]\s+об\s+авторе\s*$/im.test(src) && /должност|учен[а-я]*\s+степен/i.test(src) && !/фамилия,\s*имя,\s*отчество.*место\s+работы.*должность.*ученые/i.test(src) ? false : false;
+  // Не путаем пункт "Информация об авторе" в начале статьи с отдельным блоком в конце:
+  // отдельные служебные блоки включаем только если в тексте требований есть слова "конфликт интересов", "сроки утверждения", "история статьи"
+  if (/конфликт\s+интересов|conflict\s+of\s+interest/i.test(src)) {
+    rulesPatch.includeConflictRu = true;
+    rulesPatch.includeConflictEn = true;
+    notes.push('Структура: Конфликт интересов');
+  }
+  if (/сроки\s+утверждения|история\s+статьи|статья\s+поступила|approval\s+deadlines/i.test(src)) {
+    rulesPatch.includeDeadlinesRu = true;
+    rulesPatch.includeDeadlinesEn = true;
+    notes.push('Структура: Сроки утверждения');
+  }
+  if (/финансирование|благодарност|funding|acknowledg/i.test(src)) {
+    rulesPatch.includeFundingRu = true;
+    rulesPatch.includeFundingEn = true;
+    notes.push('Структура: Финансирование/Благодарности');
+  }
+
+  // Если в структуре перечислены пункты 1..11 и среди них нет конфликта/сроков — явно выключаем их
+  if (/1\..*удк/is.test(src) && /библиограф/i.test(src)) {
+    if (!/конфликт\s+интересов/i.test(src)) {
+      rulesPatch.includeConflictRu = false;
+      rulesPatch.includeConflictEn = false;
+    }
+    if (!/сроки\s+утверждения|история\s+статьи/i.test(src)) {
+      rulesPatch.includeDeadlinesRu = false;
+      rulesPatch.includeDeadlinesEn = false;
+    }
+    // Отдельный блок "Информация об авторе" в конце не нужен, если он описан в пункте 3 как шапка
+    rulesPatch.includeAuthorInfoRu = false;
+    rulesPatch.includeAuthorInfoEn = false;
+  }
+
+  return { rulesPatch, notes };
+}
+
+/* ============================================================
+   ТИПОГРАФИКА (С ЗАЩИТОЙ ДАТ, DOI, URL, НОМЕРОВ ВЫПУСКОВ)
+   ============================================================ */
+function applyTypography(text, rules, opts = {}) {
   if (!text) return '';
+  const isBib = !!opts.isBib;
   let s = String(text);
   const protectedArr = [];
-  s = s.replace(/(https?:\/\/[^\s]+|doi:\s*[^\s]+|DOI:\s*[^\s]+|УДК\s*[\d.\-]+)/gi, (m) => {
-    protectedArr.push(m);
-    return `___PROT_${protectedArr.length - 1}___`;
-  });
+  const protect = (re) => {
+    s = s.replace(re, (m) => {
+      protectedArr.push(m);
+      return `___PROT_${protectedArr.length - 1}___`;
+    });
+  };
 
-  if (rules.decimalComma) {
-    s = s.replace(/(\d+)\.(\d+)/g, '$1,$2');
+  // Защищаем маркеры сносок
+  protect(/\{\{FN:\d+\}\}/g);
+  // URL
+  protect(/https?:\/\/[^\s)\].,;]+/gi);
+  // DOI с префиксом и без
+  protect(/\bdoi:\s*[^\s]+/gi);
+  protect(/\b10\.\d{4,9}\/[^\s]+/gi);
+  // Даты dd.mm.yyyy и dd.mm.yy
+  protect(/\b\d{1,2}\.\d{1,2}\.\d{2,4}\b/g);
+  // Год.номер выпуска (2025.4, 2026.3)
+  protect(/\b(?:19|20)\d{2}\.\d+\b/g);
+  // ISSN / ISBN / ORCID
+  protect(/\b\d{4}-\d{4}\b/g);
+  protect(/\b\d{4}-\d{3}[\dX]\b/g);
+  protect(/https?:\/\/orcid\.org\/[\w-]+/gi);
+  // УДК
+  protect(/(?:УДК|UDC)\s*[\d.,\-/]+/gi);
+
+  if (rules.decimalComma && !isBib) {
+    s = s.replace(/(\d{1,3})\.(\d{1,3})/g, (m, a, b, offset, str) => {
+      const before = offset > 0 ? str[offset - 1] : '';
+      const after = offset + m.length < str.length ? str[offset + m.length] : '';
+      const badBefore = /[\d./\-:,]/.test(before);
+      const badAfter = /[\d./\-:,]/.test(after);
+      if (badBefore || badAfter) return m;
+      return `${a},${b}`;
+    });
   }
+
   if (rules.shortDash) {
     s = s.replace(/ - /g, ' – ');
   }
@@ -530,8 +683,7 @@ function applyTypography(text, rules) {
       return ch;
     });
   }
-  if (rules.nbspAbbrev) {
-    // Без \b, т.к. \b в JS не работает для кириллицы
+  if (rules.nbspAbbrev && !isBib) {
     s = s.replace(/(^|[\s(])т\.\s*е\./g, '$1т.\u00A0е.')
          .replace(/(^|[\s(])т\.\s*д\./g, '$1т.\u00A0д.')
          .replace(/(^|[\s(])т\.\s*п\./g, '$1т.\u00A0п.')
@@ -545,7 +697,7 @@ function applyTypography(text, rules) {
 }
 
 /* ============================================================
-   РАЗБОР СТРУКТУРЫ СТАТЬИ (ИСПРАВЛЕНЫ КИРИЛЛИЧЕСКИЕ ГРАНИЦЫ)
+   РАЗБОР СТРУКТУРЫ СТАТЬИ + ВЫРЕЗАНИЕ ЛИШНИХ БЛОКОВ
    ============================================================ */
 function parseArticleSmart(rawText, footnotesMapInput) {
   const footnotesMap = { ...(footnotesMapInput || {}) };
@@ -586,7 +738,7 @@ function parseArticleSmart(rawText, footnotesMapInput) {
     return -1;
   };
 
-  // ВАЖНО: после кириллицы используем (?=[\s.:;,\-–—]|$), а НЕ \b
+  // Стандартные индексы (кириллические границы через lookahead)
   const idxAbstractRu = findIdx(/^Аннотация(?=[\s.:;,\-–—]|$)/i);
   const idxKeywordsRu = findIdx(/^Ключевые\s+слова(?=[\s.:;,\-–—]|$)/i);
   const idxCitationRu = findIdx(/^Для\s+цитирования(?=[\s.:;,\-–—]|$)/i);
@@ -598,8 +750,97 @@ function parseArticleSmart(rawText, footnotesMapInput) {
   const idxCitationEn = findIdx(/^For\s+citation(?=[\s.:;,\-–—]|$)/i);
   const idxReferences = findIdx(/^(?:Список\s+литературы|Литература|References|Библиографический\s+список)(?=[\s.:;,\-–—]|$)/i);
 
-  const headerEnd = idxAbstractRu > 0 ? idxAbstractRu : Math.min(lines.length, 30);
-  const headerText = lines.slice(0, headerEnd).join('\n');
+  // Поиск дополнительных/служебных блоков, которые могут быть в конце исходника
+  const EXTRA_DEFS = [
+    { key: 'authorInfoRu', re: /^(?:Информация\s+об\s+авторе|Сведения\s+об\s+авторе|Об\s+авторах)(?=[\s.:;,\-–—]|$)/i },
+    { key: 'conflictRu', re: /^(?:Конфликт\s+интересов|Декларация\s+о\s+конфликте\s+интересов)(?=[\s.:;,\-–—]|$)/i },
+    { key: 'deadlinesRu', re: /^(?:Сроки\s+утверждения|История\s+статьи|Статья\s+поступила|Дата\s+поступления)(?=[\s.:;,\-–—]|$)/i },
+    { key: 'fundingRu', re: /^(?:Финансирование|Благодарности)(?=[\s.:;,\-–—]|$)/i },
+    { key: 'authorInfoEn', re: /^(?:Information\s+about\s+the\s+author|Author\s+information|About\s+the\s+author)(?=[\s.:;,\-–—]|$)/i },
+    { key: 'conflictEn', re: /^(?:Conflict\s+of\s+interests?|Declaration\s+of\s+competing\s+interest)(?=[\s.:;,\-–—]|$)/i },
+    { key: 'deadlinesEn', re: /^(?:Approval\s+deadlines|Article\s+history|Received)(?=[\s.:;,\-–—]|$)/i },
+    { key: 'fundingEn', re: /^(?:Funding|Acknowledgements?)(?=[\s.:;,\-–—]|$)/i },
+    { key: 'footnotesList', re: /^(?:Сноски|Примечания|Footnotes|Notes)(?=[\s.:;,\-–—]|$)/i },
+  ];
+
+  const extraBlocks = {};
+  const extraLineSet = new Set();
+  const extraStartIndices = [];
+
+  for (const def of EXTRA_DEFS) {
+    for (let i = 0; i < lines.length; i++) {
+      if (def.re.test(lines[i])) {
+        // Собираем блок до следующего заголовка (стандартного или extra)
+        const collected = [lines[i]];
+        extraLineSet.add(i);
+        extraStartIndices.push(i);
+        let j = i + 1;
+        while (j < lines.length) {
+          const line = lines[j];
+          if (!line.trim()) {
+            // пустая строка может быть внутри блока, но если дальше заголовок — остановимся
+            let k = j + 1;
+            while (k < lines.length && !lines[k].trim()) k++;
+            if (k < lines.length && (
+              EXTRA_DEFS.some(d => d.re.test(lines[k])) ||
+              /^(?:Аннотация|Ключевые\s+слова|Для\s+цитирования|Original\s+article|Заголовок\s+на\s+англ|Abstract|Keywords|For\s+citation|Список\s+литературы|Литература|References|Библиографический\s+список)(?=[\s.:;,\-–—]|$)/i.test(lines[k])
+            )) {
+              break;
+            }
+            collected.push('');
+            extraLineSet.add(j);
+            j++;
+            continue;
+          }
+          if (
+            EXTRA_DEFS.some(d => d.re.test(line)) ||
+            /^(?:Аннотация|Ключевые\s+слова|Для\s+цитирования|Original\s+article|Заголовок\s+на\s+англ|Abstract|Keywords|For\s+citation|Список\s+литературы|Литература|References|Библиографический\s+список)(?=[\s.:;,\-–—]|$)/i.test(line)
+          ) {
+            break;
+          }
+          collected.push(line);
+          extraLineSet.add(j);
+          j++;
+        }
+        if (def.key !== 'footnotesList') {
+          extraBlocks[def.key] = collected.join('\n').trim();
+        }
+        i = j - 1;
+        break;
+      }
+    }
+  }
+
+  // Если в тексте есть блок "Сноски" с нумерованным списком — также вытащим сноски, если map пуст
+  if (extraBlocks.footnotesList) {
+    // уже удалили из body/references через extraLineSet
+  }
+
+  // Отфильтрованные строки для основного разбора (без extra-блоков)
+  const cleanLines = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!extraLineSet.has(i)) cleanLines.push(lines[i]);
+    else cleanLines.push(''); // сохраняем разрыв
+  }
+
+  const findCleanIdx = (re) => {
+    for (let i = 0; i < cleanLines.length; i++) if (re.test(cleanLines[i])) return i;
+    return -1;
+  };
+
+  const cIdxAbstractRu = findCleanIdx(/^Аннотация(?=[\s.:;,\-–—]|$)/i);
+  const cIdxKeywordsRu = findCleanIdx(/^Ключевые\s+слова(?=[\s.:;,\-–—]|$)/i);
+  const cIdxCitationRu = findCleanIdx(/^Для\s+цитирования(?=[\s.:;,\-–—]|$)/i);
+  const cIdxOriginalEn = findCleanIdx(/^Original\s+article(?=[\s.:;,\-–—]|$)/i);
+  const cIdxTitleEn = findCleanIdx(/^Заголовок\s+на\s+англ/i);
+  const cIdxAffilEn = findCleanIdx(/^Место\s+работы\s+на\s+англ/i);
+  const cIdxAbstractEn = findCleanIdx(/^Abstract(?=[\s.:;,\-–—]|$)/i);
+  const cIdxKeywordsEn = findCleanIdx(/^Keywords(?=[\s.:;,\-–—]|$)/i);
+  const cIdxCitationEn = findCleanIdx(/^For\s+citation(?=[\s.:;,\-–—]|$)/i);
+  const cIdxReferences = findCleanIdx(/^(?:Список\s+литературы|Литература|References|Библиографический\s+список)(?=[\s.:;,\-–—]|$)/i);
+
+  const headerEnd = cIdxAbstractRu > 0 ? cIdxAbstractRu : Math.min(cleanLines.length, 30);
+  const headerText = cleanLines.slice(0, headerEnd).join('\n');
 
   const udcMatch = headerText.match(/(?:УДК|UDC)\s*[:.\-]?\s*([0-9][0-9A-Za-z.:\-/]*)/i);
   const udc = udcMatch ? udcMatch[1].replace(/[.,;]+$/, '') : '';
@@ -618,18 +859,18 @@ function parseArticleSmart(rawText, footnotesMapInput) {
   // Заголовок RU
   let title = '';
   let titleLineIdx = -1;
-  for (let i = 0; i < Math.min(lines.length, headerEnd); i++) {
-    const m = lines[i].match(/^Заголовок\s*[:.\-]?\s*(.+)$/i);
-    if (m && !/на\s+англ/i.test(lines[i])) {
+  for (let i = 0; i < Math.min(cleanLines.length, headerEnd); i++) {
+    const m = cleanLines[i].match(/^Заголовок\s*[:.\-]?\s*(.+)$/i);
+    if (m && !/на\s+англ/i.test(cleanLines[i])) {
       title = m[1].trim();
       titleLineIdx = i;
       break;
     }
   }
   if (!title) {
-    const sciIdx = findIdx(/^Научная\s+статья(?=[\s.:;,\-–—]|$)/i);
-    if (sciIdx !== -1 && sciIdx + 1 < lines.length) {
-      title = lines[sciIdx + 1].trim();
+    const sciIdx = findCleanIdx(/^Научная\s+статья(?=[\s.:;,\-–—]|$)/i);
+    if (sciIdx !== -1 && sciIdx + 1 < cleanLines.length) {
+      title = cleanLines[sciIdx + 1].trim();
       titleLineIdx = sciIdx + 1;
     }
   }
@@ -639,11 +880,11 @@ function parseArticleSmart(rawText, footnotesMapInput) {
   let affiliation = '';
   let email = '';
   let orcid = '';
-  const blockEnd = idxAbstractRu > 0 ? idxAbstractRu : (idxKeywordsRu > 0 ? idxKeywordsRu : headerEnd);
+  const blockEnd = cIdxAbstractRu > 0 ? cIdxAbstractRu : (cIdxKeywordsRu > 0 ? cIdxKeywordsRu : headerEnd);
   if (titleLineIdx >= 0) {
     const candidates = [];
     for (let i = titleLineIdx + 1; i < blockEnd; i++) {
-      const l = lines[i].trim();
+      const l = cleanLines[i].trim();
       if (!l) continue;
       if (/^Научная\s+статья(?=[\s.:;,\-–—]|$)/i.test(l)) continue;
       candidates.push(l);
@@ -671,62 +912,62 @@ function parseArticleSmart(rawText, footnotesMapInput) {
 
   // Аннотация RU
   let abstractText = '';
-  if (idxAbstractRu !== -1) {
-    const first = lines[idxAbstractRu].replace(/^Аннотация\s*[.:\-]?\s*/i, '').trim();
+  if (cIdxAbstractRu !== -1) {
+    const first = cleanLines[cIdxAbstractRu].replace(/^Аннотация\s*[.:\-]?\s*/i, '').trim();
     const parts = first ? [first] : [];
-    let endIdx = lines.length;
-    for (const s of [idxKeywordsRu, idxCitationRu, idxOriginalEn, idxTitleEn, idxAbstractEn]) {
-      if (s > idxAbstractRu && s < endIdx) endIdx = s;
+    let endIdx = cleanLines.length;
+    for (const s of [cIdxKeywordsRu, cIdxCitationRu, cIdxOriginalEn, cIdxTitleEn, cIdxAbstractEn]) {
+      if (s > cIdxAbstractRu && s < endIdx) endIdx = s;
     }
-    for (let i = idxAbstractRu + 1; i < endIdx; i++) {
-      if (lines[i].trim()) parts.push(lines[i].trim());
+    for (let i = cIdxAbstractRu + 1; i < endIdx; i++) {
+      if (cleanLines[i].trim()) parts.push(cleanLines[i].trim());
     }
     abstractText = parts.join(' ');
   }
 
   // Ключевые слова RU
   let keywords = '';
-  if (idxKeywordsRu !== -1) {
-    const first = lines[idxKeywordsRu].replace(/^Ключевые\s+слова\s*[.:\-]?\s*/i, '').trim();
+  if (cIdxKeywordsRu !== -1) {
+    const first = cleanLines[cIdxKeywordsRu].replace(/^Ключевые\s+слова\s*[.:\-]?\s*/i, '').trim();
     const parts = first ? [first] : [];
-    let endIdx = lines.length;
-    for (const s of [idxCitationRu, idxOriginalEn, idxTitleEn, idxAbstractEn]) {
-      if (s > idxKeywordsRu && s < endIdx) endIdx = s;
+    let endIdx = cleanLines.length;
+    for (const s of [cIdxCitationRu, cIdxOriginalEn, cIdxTitleEn, cIdxAbstractEn]) {
+      if (s > cIdxKeywordsRu && s < endIdx) endIdx = s;
     }
-    for (let i = idxKeywordsRu + 1; i < endIdx; i++) {
-      if (lines[i].trim()) parts.push(lines[i].trim());
+    for (let i = cIdxKeywordsRu + 1; i < endIdx; i++) {
+      if (cleanLines[i].trim()) parts.push(cleanLines[i].trim());
     }
     keywords = parts.join(' ');
   }
 
   // Для цитирования RU
   let citation = '';
-  if (idxCitationRu !== -1) {
-    const parts = [lines[idxCitationRu].replace(/^Для\s+цитирования\s*[.:\-]?\s*/i, '').trim()];
-    let endIdx = lines.length;
-    for (const s of [idxOriginalEn, idxTitleEn, idxAbstractEn]) {
-      if (s > idxCitationRu && s < endIdx) endIdx = s;
+  if (cIdxCitationRu !== -1) {
+    const parts = [cleanLines[cIdxCitationRu].replace(/^Для\s+цитирования\s*[.:\-]?\s*/i, '').trim()];
+    let endIdx = cleanLines.length;
+    for (const s of [cIdxOriginalEn, cIdxTitleEn, cIdxAbstractEn]) {
+      if (s > cIdxCitationRu && s < endIdx) endIdx = s;
     }
-    for (let i = idxCitationRu + 1; i < endIdx; i++) {
-      if (lines[i].trim()) parts.push(lines[i].trim());
+    for (let i = cIdxCitationRu + 1; i < endIdx; i++) {
+      if (cleanLines[i].trim()) parts.push(cleanLines[i].trim());
     }
     citation = parts.join(' ');
   }
 
   // Английский блок
   let titleEn = '', authorsEn = '', affiliationEn = '', abstractEn = '', keywordsEn = '', citationEn = '';
-  if (idxTitleEn !== -1 || idxOriginalEn !== -1) {
-    if (idxTitleEn !== -1) {
-      titleEn = lines[idxTitleEn].replace(/^Заголовок\s+на\s+англ\.?\s*яз\.?\s*[:.\-]?\s*/i, '').trim();
-    } else if (idxOriginalEn !== -1 && idxOriginalEn + 1 < lines.length) {
-      titleEn = lines[idxOriginalEn + 1].trim();
+  if (cIdxTitleEn !== -1 || cIdxOriginalEn !== -1) {
+    if (cIdxTitleEn !== -1) {
+      titleEn = cleanLines[cIdxTitleEn].replace(/^Заголовок\s+на\s+англ\.?\s*яз\.?\s*[:.\-]?\s*/i, '').trim();
+    } else if (cIdxOriginalEn !== -1 && cIdxOriginalEn + 1 < cleanLines.length) {
+      titleEn = cleanLines[cIdxOriginalEn + 1].trim();
     }
 
-    const enStart = idxTitleEn !== -1 ? idxTitleEn + 1 : (idxOriginalEn !== -1 ? idxOriginalEn + 2 : 0);
-    const enEnd = idxAffilEn !== -1 ? idxAffilEn : (idxAbstractEn !== -1 ? idxAbstractEn : lines.length);
+    const enStart = cIdxTitleEn !== -1 ? cIdxTitleEn + 1 : (cIdxOriginalEn !== -1 ? cIdxOriginalEn + 2 : 0);
+    const enEnd = cIdxAffilEn !== -1 ? cIdxAffilEn : (cIdxAbstractEn !== -1 ? cIdxAbstractEn : cleanLines.length);
     const enAuthorLines = [];
     for (let i = enStart; i < enEnd; i++) {
-      const l = lines[i].trim();
+      const l = cleanLines[i].trim();
       if (!l) continue;
       if (/^Original\s+article(?=[\s.:;,\-–—]|$)/i.test(l)) continue;
       const isAffilEn = /(Branch|University|Institute|Academy|Russia|Moscow|Department|professor|Doctor|@|orcid)/i.test(l);
@@ -734,53 +975,53 @@ function parseArticleSmart(rawText, footnotesMapInput) {
     }
     authorsEn = enAuthorLines.join(', ');
 
-    if (idxAffilEn !== -1) {
-      affiliationEn = lines[idxAffilEn].replace(/^Место\s+работы\s+на\s+англ\.?\s*яз\.?\s*[:.\-]?\s*/i, '').trim();
+    if (cIdxAffilEn !== -1) {
+      affiliationEn = cleanLines[cIdxAffilEn].replace(/^Место\s+работы\s+на\s+англ\.?\s*яз\.?\s*[:.\-]?\s*/i, '').trim();
     }
 
-    if (idxAbstractEn !== -1) {
-      const first = lines[idxAbstractEn].replace(/^Abstract\s*[.:\-]?\s*/i, '').trim();
+    if (cIdxAbstractEn !== -1) {
+      const first = cleanLines[cIdxAbstractEn].replace(/^Abstract\s*[.:\-]?\s*/i, '').trim();
       const parts = first ? [first] : [];
-      const endEn = idxKeywordsEn !== -1 ? idxKeywordsEn : (idxCitationEn !== -1 ? idxCitationEn : lines.length);
-      for (let i = idxAbstractEn + 1; i < endEn; i++) {
-        if (lines[i].trim()) parts.push(lines[i].trim());
+      const endEn = cIdxKeywordsEn !== -1 ? cIdxKeywordsEn : (cIdxCitationEn !== -1 ? cIdxCitationEn : cleanLines.length);
+      for (let i = cIdxAbstractEn + 1; i < endEn; i++) {
+        if (cleanLines[i].trim()) parts.push(cleanLines[i].trim());
       }
       abstractEn = parts.join(' ');
     }
 
-    if (idxKeywordsEn !== -1) {
-      const first = lines[idxKeywordsEn].replace(/^Keywords\s*[.:\-]?\s*/i, '').trim();
+    if (cIdxKeywordsEn !== -1) {
+      const first = cleanLines[cIdxKeywordsEn].replace(/^Keywords\s*[.:\-]?\s*/i, '').trim();
       const parts = first ? [first] : [];
-      const endEn = idxCitationEn !== -1 ? idxCitationEn : lines.length;
-      for (let i = idxKeywordsEn + 1; i < endEn; i++) {
-        if (lines[i].trim()) parts.push(lines[i].trim());
+      const endEn = cIdxCitationEn !== -1 ? cIdxCitationEn : cleanLines.length;
+      for (let i = cIdxKeywordsEn + 1; i < endEn; i++) {
+        if (cleanLines[i].trim()) parts.push(cleanLines[i].trim());
       }
       keywordsEn = parts.join(' ');
     }
 
-    if (idxCitationEn !== -1) {
-      const first = lines[idxCitationEn].replace(/^For\s+citation\s*[.:\-]?\s*/i, '').trim();
+    if (cIdxCitationEn !== -1) {
+      const first = cleanLines[cIdxCitationEn].replace(/^For\s+citation\s*[.:\-]?\s*/i, '').trim();
       const parts = first ? [first] : [];
-      for (let i = idxCitationEn + 1; i < lines.length; i++) {
-        if (!lines[i].trim()) break;
-        if (idxReferences !== -1 && i >= idxReferences) break;
-        parts.push(lines[i].trim());
+      for (let i = cIdxCitationEn + 1; i < cleanLines.length; i++) {
+        if (!cleanLines[i].trim()) break;
+        if (cIdxReferences !== -1 && i >= cIdxReferences) break;
+        parts.push(cleanLines[i].trim());
       }
       citationEn = parts.join(' ');
     }
   }
 
-  // Тело и литература
-  const metaIndices = [idxAbstractRu, idxKeywordsRu, idxCitationRu, idxOriginalEn, idxTitleEn, idxAffilEn, idxAbstractEn, idxKeywordsEn, idxCitationEn].filter(x => x >= 0);
+  // Тело и литература (по cleanLines, без extra-блоков)
+  const metaIndices = [cIdxAbstractRu, cIdxKeywordsRu, cIdxCitationRu, cIdxOriginalEn, cIdxTitleEn, cIdxAffilEn, cIdxAbstractEn, cIdxKeywordsEn, cIdxCitationEn].filter(x => x >= 0);
   let bodyStart = metaIndices.length ? Math.max(...metaIndices) + 1 : 0;
-  while (bodyStart < lines.length && /^(?:DOI|https?:|\d{4}\.|Правосудие|Pravosudie)/i.test(lines[bodyStart].trim())) {
+  while (bodyStart < cleanLines.length && /^(?:DOI|https?:|\d{4}\.|Правосудие|Pravosudie)/i.test(cleanLines[bodyStart].trim())) {
     bodyStart++;
   }
-  while (bodyStart < lines.length && !lines[bodyStart].trim()) bodyStart++;
+  while (bodyStart < cleanLines.length && !cleanLines[bodyStart].trim()) bodyStart++;
 
-  const refStart = idxReferences !== -1 ? idxReferences : lines.length;
-  const bodyText = lines.slice(bodyStart, refStart).join('\n').trim();
-  const referencesText = idxReferences !== -1 ? lines.slice(idxReferences + 1).join('\n').trim() : '';
+  const refStart = cIdxReferences !== -1 ? cIdxReferences : cleanLines.length;
+  const bodyText = cleanLines.slice(bodyStart, refStart).join('\n').trim();
+  const referencesText = cIdxReferences !== -1 ? cleanLines.slice(cIdxReferences + 1).join('\n').trim() : '';
 
   const footnotes = Object.entries(footnotesMap)
     .filter(([id]) => /^\d+$/.test(id))
@@ -794,6 +1035,15 @@ function parseArticleSmart(rawText, footnotesMapInput) {
     titleEn, authorsEn, affiliationEn, abstractEn, keywordsEn, citationEn,
     body: bodyText, references: referencesText,
     footnotes,
+    extraBlocks,
+    authorInfoRu: extraBlocks.authorInfoRu || '',
+    conflictRu: extraBlocks.conflictRu || '',
+    deadlinesRu: extraBlocks.deadlinesRu || '',
+    fundingRu: extraBlocks.fundingRu || '',
+    authorInfoEn: extraBlocks.authorInfoEn || '',
+    conflictEn: extraBlocks.conflictEn || '',
+    deadlinesEn: extraBlocks.deadlinesEn || '',
+    fundingEn: extraBlocks.fundingEn || '',
   };
 }
 
@@ -857,7 +1107,7 @@ function analyzeDocument(doc, rules) {
     issues.push({ field: 'references', severity: 'error', message: 'Не найден список литературы и нет сносок' });
   }
 
-  if (!doc.body.trim()) {
+  if (rules.requireBody && !doc.body.trim()) {
     issues.push({ field: 'body', severity: 'error', message: 'Основной текст статьи пуст' });
   }
 
@@ -870,7 +1120,6 @@ function analyzeDocument(doc, rules) {
     }
   }
 
-  // Проверка сносок на битые ссылки
   const fnRefs = [...(doc.body || '').matchAll(/\{\{FN:(\d+)\}\}/g)].map(m => m[1]);
   const fnIds = new Set((doc.footnotes || []).map(f => String(f.id)));
   const missingFns = [...new Set(fnRefs.filter(id => !fnIds.has(id)))];
@@ -926,7 +1175,7 @@ function FilePicker({ label, accept, onLoaded, loadedInfo, placeholder }) {
   );
 }
 
-function renderTextWithFootnotes(text, rules, footnotesMap) {
+function renderTextWithFootnotes(text, rules, footnotesMap, opts = {}) {
   if (!text) return null;
   const parts = String(text).split(/(\{\{FN:\d+\}\})/g);
   return parts.map((part, idx) => {
@@ -939,7 +1188,7 @@ function renderTextWithFootnotes(text, rules, footnotesMap) {
         </sup>
       );
     }
-    const processed = rules.autoTypography ? applyTypography(part, rules) : part;
+    const processed = rules.autoTypography ? applyTypography(part, rules, opts) : part;
     return <React.Fragment key={idx}>{processed}</React.Fragment>;
   });
 }
@@ -1017,6 +1266,29 @@ function PaperPreview({ doc, rules, issues, highlightMissing }) {
     );
   };
 
+  const renderExtraBlock = (title, text) => {
+    if (!text || !text.trim()) return null;
+    const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+    return (
+      <div className="extra-block">
+        <div className="extra-title">{title}</div>
+        {lines.map((l, idx) => (
+          <p key={idx} style={{ textIndent: 0, margin: '3px 0', textAlign: 'justify' }}>
+            {rules.autoTypography ? applyTypography(l, rules, { isBib: true }) : l}
+          </p>
+        ))}
+      </div>
+    );
+  };
+
+  const showEn = rules.includeEnglishBlock && (
+    (rules.requireTitleEn && doc.titleEn) ||
+    (rules.requireAuthorEn && (doc.authorsEn || doc.affiliationEn)) ||
+    (rules.requireAbstractEn && doc.abstractEn) ||
+    (rules.requireKeywordsEn && doc.keywordsEn) ||
+    doc.citationEn
+  );
+
   return (
     <div className="paper" style={paperStyle}>
       {(doc.rubric || doc.udc || doc.doi) && (
@@ -1078,29 +1350,29 @@ function PaperPreview({ doc, rules, issues, highlightMissing }) {
         </div>
       )}
 
-      {rules.includeEnglishBlock && (doc.titleEn || doc.abstractEn || doc.keywordsEn) && (
+      {showEn && (
         <div className="doc-en-block">
-          {doc.titleEn && (
+          {rules.requireTitleEn && doc.titleEn && (
             <h1 className="doc-title" style={{ fontSize: `${rules.fontSize + 1}pt`, textAlign: 'center', fontWeight: 'bold', marginBottom: 6 }}>
               {doc.titleEn}
             </h1>
           )}
-          {doc.authorsEn && (
+          {rules.requireAuthorEn && doc.authorsEn && (
             <div className="doc-authors" style={{ textAlign: authorAlign, fontWeight: 'bold' }}>
               {doc.authorsEn}
             </div>
           )}
-          {doc.affiliationEn && (
+          {rules.requireAffilEn && doc.affiliationEn && (
             <div className="doc-affil" style={{ textAlign: authorAlign, fontStyle: 'italic', marginBottom: 8 }}>
               {doc.affiliationEn}
             </div>
           )}
-          {doc.abstractEn && (
+          {rules.requireAbstractEn && doc.abstractEn && (
             <div className="doc-abstract" style={{ textAlign: 'justify' }}>
               <b>Abstract.</b> {doc.abstractEn}
             </div>
           )}
-          {doc.keywordsEn && (
+          {rules.requireKeywordsEn && doc.keywordsEn && (
             <div className="doc-keywords" style={{ textAlign: 'justify' }}>
               <b><i>Keywords:</i></b> {doc.keywordsEn}
             </div>
@@ -1123,13 +1395,19 @@ function PaperPreview({ doc, rules, issues, highlightMissing }) {
         )}
       </div>
 
+      {/* Дополнительные блоки — только если включены в правилах */}
+      {rules.includeAuthorInfoRu && renderExtraBlock('Информация об авторе', doc.authorInfoRu)}
+      {rules.includeConflictRu && renderExtraBlock('Конфликт интересов', doc.conflictRu)}
+      {rules.includeDeadlinesRu && renderExtraBlock('Сроки утверждения', doc.deadlinesRu)}
+      {rules.includeFundingRu && renderExtraBlock('Финансирование / Благодарности', doc.fundingRu)}
+
       {doc.footnotes && doc.footnotes.length > 0 && (
         <div className="footnotes-block" style={{ fontSize: `${rules.footnoteFontSize}pt`, lineHeight: 1.25 }}>
           <div style={{ fontWeight: 'bold', marginBottom: 4, fontSize: `${rules.footnoteFontSize}pt` }}>Сноски</div>
           {doc.footnotes.map(f => (
             <div key={f.id} className="fn-item" id={`fn-${f.id}`}>
               <sup>{f.id}</sup>{' '}
-              {rules.autoTypography ? applyTypography(f.text, rules) : f.text}
+              {rules.autoTypography ? applyTypography(f.text, rules, { isBib: true }) : f.text}
             </div>
           ))}
         </div>
@@ -1140,13 +1418,19 @@ function PaperPreview({ doc, rules, issues, highlightMissing }) {
         {refLines.length > 0 ? (
           refLines.map((r, i) => (
             <p key={i} style={{ textIndent: 0, margin: '4px 0', textAlign: 'left' }}>
-              {rules.autoTypography ? applyTypography(r, rules) : r}
+              {rules.autoTypography ? applyTypography(r, rules, { isBib: true }) : r}
             </p>
           ))
         ) : (
           <p>{renderText('', 'references', 'Список литературы')}</p>
         )}
       </div>
+
+      {/* EN дополнительные блоки */}
+      {rules.includeAuthorInfoEn && renderExtraBlock('Information about the author', doc.authorInfoEn)}
+      {rules.includeConflictEn && renderExtraBlock('Conflict of interests', doc.conflictEn)}
+      {rules.includeDeadlinesEn && renderExtraBlock('Approval deadlines', doc.deadlinesEn)}
+      {rules.includeFundingEn && renderExtraBlock('Funding / Acknowledgements', doc.fundingEn)}
     </div>
   );
 }
@@ -1185,7 +1469,7 @@ function renderRtfTextWithFootnotes(text, rules, footnotesMap) {
       const id = m[1];
       const fnText = footnotesMap[id] || `[сноска ${id}]`;
       const fnSize = (rules.footnoteFontSize || 10) * 2;
-      const escapedFn = rtfEscape(applyTypography(fnText, rules));
+      const escapedFn = rtfEscape(applyTypography(fnText, rules, { isBib: true }));
       return `\\chftn{\\footnote\\pard\\plain\\f0\\fs${fnSize} {\\chftn} ${escapedFn}}`;
     }
     const processed = rules.autoTypography ? applyTypography(part, rules) : part;
@@ -1251,20 +1535,28 @@ function generateRtf(doc, rules) {
     lines.push(`\\pard\\qj\\f0\\fs${fs}\\i Для цитирования: ${rtfEscape(applyTypography(doc.citation, rules))}\\i0\\par`);
   }
 
-  if (rules.includeEnglishBlock && (doc.titleEn || doc.abstractEn || doc.keywordsEn)) {
-    if (doc.titleEn) {
+  const showEn = rules.includeEnglishBlock && (
+    (rules.requireTitleEn && doc.titleEn) ||
+    (rules.requireAuthorEn && (doc.authorsEn || doc.affiliationEn)) ||
+    (rules.requireAbstractEn && doc.abstractEn) ||
+    (rules.requireKeywordsEn && doc.keywordsEn) ||
+    doc.citationEn
+  );
+
+  if (showEn) {
+    if (rules.requireTitleEn && doc.titleEn) {
       lines.push(`\\pard\\qc\\sl${sl}\\slmult1\\b\\f0\\fs${fs} ${rtfEscape(doc.titleEn)}\\b0\\par`);
     }
-    if (doc.authorsEn) {
+    if (rules.requireAuthorEn && doc.authorsEn) {
       lines.push(`\\pard${align}\\f0\\fs${fs}\\b ${rtfEscape(doc.authorsEn)}\\b0\\par`);
     }
-    if (doc.affiliationEn) {
+    if (rules.requireAffilEn && doc.affiliationEn) {
       lines.push(`\\pard${align}\\f0\\fs${fs}\\i ${rtfEscape(doc.affiliationEn)}\\i0\\par`);
     }
-    if (doc.abstractEn) {
+    if (rules.requireAbstractEn && doc.abstractEn) {
       lines.push(`\\pard\\qj\\sl${sl}\\slmult1\\fi${indentTw}\\f0\\fs${fs} \\b Abstract.\\b0 ${rtfEscape(doc.abstractEn)}\\par`);
     }
-    if (doc.keywordsEn) {
+    if (rules.requireKeywordsEn && doc.keywordsEn) {
       lines.push(`\\pard\\qj\\sl${sl}\\slmult1\\fi${indentTw}\\f0\\fs${fs} \\b\\i Keywords:\\i0\\b0 ${rtfEscape(doc.keywordsEn)}\\par`);
     }
     if (doc.citationEn) {
@@ -1287,13 +1579,31 @@ function generateRtf(doc, rules) {
     }
   }
 
+  const renderRtfExtra = (title, text) => {
+    if (!text || !text.trim()) return;
+    lines.push(`\\pard\\ql\\b\\f0\\fs${fs} ${rtfEscape(title)}\\b0\\par`);
+    text.split('\n').map(l => l.trim()).filter(Boolean).forEach(l => {
+      lines.push(`\\pard\\qj\\sl${sl}\\slmult1\\fi0\\f0\\fs${fs} ${rtfEscape(applyTypography(l, rules, { isBib: true }))}\\par`);
+    });
+  };
+
+  if (rules.includeAuthorInfoRu) renderRtfExtra('Информация об авторе', doc.authorInfoRu);
+  if (rules.includeConflictRu) renderRtfExtra('Конфликт интересов', doc.conflictRu);
+  if (rules.includeDeadlinesRu) renderRtfExtra('Сроки утверждения', doc.deadlinesRu);
+  if (rules.includeFundingRu) renderRtfExtra('Финансирование / Благодарности', doc.fundingRu);
+
   const refLines = (doc.references || '').split(/\n+/).map(p => p.trim()).filter(Boolean);
   if (refLines.length > 0) {
     lines.push(`\\pard\\qc\\b\\f0\\fs${fs} Список литературы\\b0\\par`);
     for (const r of refLines) {
-      lines.push(`\\pard\\ql\\sl${sl}\\slmult1\\fi0\\f0\\fs${fs} ${rtfEscape(applyTypography(r, rules))}\\par`);
+      lines.push(`\\pard\\ql\\sl${sl}\\slmult1\\fi0\\f0\\fs${fs} ${rtfEscape(applyTypography(r, rules, { isBib: true }))}\\par`);
     }
   }
+
+  if (rules.includeAuthorInfoEn) renderRtfExtra('Information about the author', doc.authorInfoEn);
+  if (rules.includeConflictEn) renderRtfExtra('Conflict of interests', doc.conflictEn);
+  if (rules.includeDeadlinesEn) renderRtfExtra('Approval deadlines', doc.deadlinesEn);
+  if (rules.includeFundingEn) renderRtfExtra('Funding / Acknowledgements', doc.fundingEn);
 
   lines.push('}');
   return lines.join('\n');
@@ -1311,6 +1621,8 @@ function App() {
   const [articleFileName, setArticleFileName] = useState('');
   const [reqText, setReqText] = useState('');
   const [reqFileName, setReqFileName] = useState('');
+  const [structureText, setStructureText] = useState('');
+  const [structureFileName, setStructureFileName] = useState('');
   const [sampleText, setSampleText] = useState('');
   const [sampleFileName, setSampleFileName] = useState('');
 
@@ -1322,7 +1634,6 @@ function App() {
   const [highlightMissing, setHighlightMissing] = useState(true);
   const [exportMsg, setExportMsg] = useState('');
 
-  // Сохранённые шаблоны журналов
   const [savedJournals, setSavedJournals] = useState(() => loadSavedJournals());
   const [selectedSavedId, setSelectedSavedId] = useState('');
   const [templateMsg, setTemplateMsg] = useState('');
@@ -1341,8 +1652,11 @@ function App() {
 
   function runRequirementsAnalysis() {
     const res = parseRequirements(reqText, journalName, sampleText);
-    setRules(res.rules);
-    setRuleNotes(res.notes);
+    const structRes = parseStructureRequirements(structureText);
+    const mergedRules = { ...res.rules, ...structRes.rulesPatch };
+    const mergedNotes = [...res.notes, ...structRes.notes];
+    setRules(mergedRules);
+    setRuleNotes(mergedNotes);
     setStep(2);
   }
 
@@ -1359,6 +1673,14 @@ function App() {
   }
 
   function updateDocField(field, value) {
+    setDoc(prev => {
+      const next = { ...prev, [field]: value };
+      setIssues(analyzeDocument(next, rules));
+      return next;
+    });
+  }
+
+  function updateExtraField(field, value) {
     setDoc(prev => {
       const next = { ...prev, [field]: value };
       setIssues(analyzeDocument(next, rules));
@@ -1384,8 +1706,9 @@ function App() {
       abstract: applyTypography(doc.abstract, rules),
       keywords: applyTypography(doc.keywords, rules),
       body: applyTypography(doc.body, rules),
-      references: applyTypography(doc.references, rules),
+      references: applyTypography(doc.references, rules, { isBib: true }),
       affiliation: applyTypography(doc.affiliation, rules),
+      footnotes: (doc.footnotes || []).map(f => ({ ...f, text: applyTypography(f.text, rules, { isBib: true }) })),
     };
     setDoc(next);
     setIssues(analyzeDocument(next, rules));
@@ -1416,25 +1739,27 @@ function App() {
     }, 1000);
   }
 
-  /* -------- Шаблоны журналов -------- */
   function saveCurrentJournalTemplate() {
     const name = (journalName || '').trim();
     if (!name) {
       setTemplateMsg('Укажите название журнала, чтобы сохранить шаблон.');
       return;
     }
-    if (!reqText.trim()) {
+    if (!reqText.trim() && !structureText.trim()) {
       setTemplateMsg('Нет текста требований для сохранения.');
       return;
     }
     const parsed = parseRequirements(reqText, name, sampleText);
+    const structRes = parseStructureRequirements(structureText);
+    const mergedRules = { ...parsed.rules, ...structRes.rulesPatch };
     const newItem = {
       id: selectedSavedId || ('j_' + Date.now().toString(36)),
       name,
       reqText,
+      structureText,
       sampleText,
-      rules: parsed.rules,
-      notes: parsed.notes,
+      rules: mergedRules,
+      notes: [...parsed.notes, ...structRes.notes],
       updatedAt: new Date().toISOString(),
     };
     setSavedJournals(prev => {
@@ -1442,8 +1767,8 @@ function App() {
       return [newItem, ...without];
     });
     setSelectedSavedId(newItem.id);
-    setRules(parsed.rules);
-    setRuleNotes(parsed.notes);
+    setRules(mergedRules);
+    setRuleNotes(newItem.notes);
     setTemplateMsg(`Шаблон «${name}» сохранён.`);
   }
 
@@ -1454,6 +1779,8 @@ function App() {
     setJournalName(item.name);
     setReqText(item.reqText || '');
     setReqFileName('шаблон: ' + item.name);
+    setStructureText(item.structureText || '');
+    setStructureFileName(item.structureText ? ('шаблон: ' + item.name + ' (структура)') : '');
     setSampleText(item.sampleText || '');
     setRules({ ...DEFAULT_RULES, ...(item.rules || {}) });
     setRuleNotes(item.notes || []);
@@ -1597,12 +1924,17 @@ function App() {
     downloadFile(lines.join('\n'), 'format_check_report.txt', 'text/plain;charset=utf-8');
   }
 
+  const hasExtraDetected = doc && (
+    doc.authorInfoRu || doc.conflictRu || doc.deadlinesRu || doc.fundingRu ||
+    doc.authorInfoEn || doc.conflictEn || doc.deadlinesEn || doc.fundingEn
+  );
+
   return (
     <div className="app">
       <div className="top-header no-print">
         <div className="brand">
           <h1>📄 ФормАт</h1>
-          <div className="sub">Оформление научных статей под требования журнала · с сохранением сносок и шаблонов</div>
+          <div className="sub">Оформление научных статей · структура, сноски, шаблоны журналов</div>
         </div>
         <div className="steps">
           <button className={'step-btn' + (step === 1 ? ' active' : '')} onClick={() => setStep(1)}>
@@ -1639,7 +1971,7 @@ function App() {
               <label className="label">Или вставьте текст статьи</label>
               <textarea
                 className="textarea"
-                style={{ minHeight: 160 }}
+                style={{ minHeight: 180 }}
                 value={articleRaw}
                 onChange={e => { setArticleRaw(e.target.value); setArticleFileName(''); setArticleFootnotesMap({}); }}
                 placeholder="Вставьте текст: Рубрика / УДК / Заголовок / Авторы / Аннотация / Ключевые слова / Текст / Список литературы..."
@@ -1649,12 +1981,11 @@ function App() {
             <div className="panel">
               <h3>2. Журнал и требования</h3>
 
-              {/* Сохранённые шаблоны */}
               <div className="saved-box">
-                <label className="label" style={{ marginTop: 0 }}>Сохранённые требования журналов</label>
+                <label className="label" style={{ marginTop: 0 }}>Сохранённые шаблоны журналов</label>
                 {savedJournals.length === 0 ? (
                   <div className="hint">
-                    Пока нет сохранённых шаблонов. Вставьте требования и нажмите «Сохранить как шаблон», чтобы не загружать их в следующий раз.
+                    Пока нет сохранённых шаблонов. Заполните требования и нажмите «Сохранить как шаблон».
                   </div>
                 ) : (
                   <div className="saved-row">
@@ -1675,24 +2006,12 @@ function App() {
                         </option>
                       ))}
                     </select>
-                    <button
-                      type="button"
-                      className="btn sm danger"
-                      disabled={!selectedSavedId}
-                      onClick={deleteSavedTemplate}
-                      style={{ background: '#da3633', borderColor: '#da3633' }}
-                    >
-                      🗑
-                    </button>
+                    <button type="button" className="btn sm danger" disabled={!selectedSavedId} onClick={deleteSavedTemplate}>🗑</button>
                   </div>
                 )}
                 <div className="btn-row" style={{ marginTop: 8 }}>
-                  <button type="button" className="btn sm" onClick={saveCurrentJournalTemplate}>
-                    💾 Сохранить как шаблон
-                  </button>
-                  <button type="button" className="btn sm" onClick={exportTemplatesJson} disabled={savedJournals.length === 0}>
-                    ⬇ Экспорт JSON
-                  </button>
+                  <button type="button" className="btn sm" onClick={saveCurrentJournalTemplate}>💾 Сохранить как шаблон</button>
+                  <button type="button" className="btn sm" onClick={exportTemplatesJson} disabled={savedJournals.length === 0}>⬇ Экспорт JSON</button>
                   <label className="btn sm" style={{ cursor: 'pointer', margin: 0 }}>
                     ⬆ Импорт JSON
                     <input
@@ -1714,18 +2033,33 @@ function App() {
               <input className="input" value={journalName} onChange={e => setJournalName(e.target.value)} placeholder="Например: Правосудие / Justice" />
 
               <FilePicker
-                label="Файл требований (.txt, .md, .docx)"
+                label="Файл требований к ОФОРМЛЕНИЮ (.txt, .md, .docx)"
                 onLoaded={(res, name) => { setReqText(res.text); setReqFileName(name); }}
                 loadedInfo={reqFileName}
-                placeholder="Памятка автора или правила оформления."
+                placeholder="Шрифт, кегль, поля, интервал, отступ, типографика..."
               />
-              <label className="label">Или вставьте требования текстом</label>
+              <label className="label">Или вставьте требования к оформлению</label>
               <textarea
                 className="textarea"
-                style={{ minHeight: 120 }}
+                style={{ minHeight: 100 }}
                 value={reqText}
                 onChange={e => { setReqText(e.target.value); setReqFileName(''); }}
                 placeholder="Например: шрифт основного текста Times New Roman 14; поля: верхнее 2,5 см...; абзацный отступ 1,23 см..."
+              />
+
+              <FilePicker
+                label="Файл требований к СОДЕРЖАНИЮ И СТРУКТУРЕ (.txt, .md, .docx)"
+                onLoaded={(res, name) => { setStructureText(res.text); setStructureFileName(name); }}
+                loadedInfo={structureFileName}
+                placeholder="Например: 1. УДК 2. Название на русском 3. Информация об авторе ... 11. Библиографический список"
+              />
+              <label className="label">Или вставьте требования к содержанию и структуре</label>
+              <textarea
+                className="textarea"
+                style={{ minHeight: 120 }}
+                value={structureText}
+                onChange={e => { setStructureText(e.target.value); setStructureFileName(''); }}
+                placeholder="1. УДК&#10;2. Название статьи на русском языке&#10;3. Информация об авторе на русском языке...&#10;...&#10;11. Библиографический список на русском языке."
               />
 
               <FilePicker
@@ -1737,7 +2071,7 @@ function App() {
 
               <div className="btn-row">
                 <button className="btn primary" onClick={runRequirementsAnalysis}>
-                  🔍 Проанализировать требования
+                  🔍 Проанализировать требования и структуру
                 </button>
               </div>
             </div>
@@ -1752,9 +2086,7 @@ function App() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <h3 style={{ margin: 0 }}>Анализ требований {journalName ? `«${journalName}»` : ''}</h3>
               <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" className="btn sm" onClick={saveCurrentJournalTemplate}>
-                  💾 Сохранить/обновить шаблон
-                </button>
+                <button type="button" className="btn sm" onClick={saveCurrentJournalTemplate}>💾 Сохранить/обновить шаблон</button>
               </div>
             </div>
             {templateMsg && <div className="hint" style={{ color: '#7ee787', marginBottom: 6 }}>{templateMsg}</div>}
@@ -1768,7 +2100,7 @@ function App() {
               </div>
             )}
 
-            <h4>Параметры (можно скорректировать)</h4>
+            <h4>Параметры оформления</h4>
             <div className="field-grid">
               <div>
                 <label className="label">Шрифт основного текста</label>
@@ -1850,17 +2182,53 @@ function App() {
               </div>
             </div>
 
-            <h4>Типографика и оформление</h4>
+            <h4>Структура и блоки статьи</h4>
+            <div className="checkboxes" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <label><input type="checkbox" checked={rules.requireUdc} onChange={e => updateRule('requireUdc', e.target.checked)} /> УДК</label>
+              <label><input type="checkbox" checked={rules.requireTitle} onChange={e => updateRule('requireTitle', e.target.checked)} /> Название RU</label>
+              <label><input type="checkbox" checked={rules.requireAuthors} onChange={e => updateRule('requireAuthors', e.target.checked)} /> Авторы RU</label>
+              <label><input type="checkbox" checked={rules.requireAffil} onChange={e => updateRule('requireAffil', e.target.checked)} /> Организация / место работы RU</label>
+              <label><input type="checkbox" checked={rules.requireEmail} onChange={e => updateRule('requireEmail', e.target.checked)} /> Email</label>
+              <label><input type="checkbox" checked={rules.requireAbstract} onChange={e => updateRule('requireAbstract', e.target.checked)} /> Аннотация RU</label>
+              <label><input type="checkbox" checked={rules.requireKeywords} onChange={e => updateRule('requireKeywords', e.target.checked)} /> Ключевые слова RU</label>
+              <label><input type="checkbox" checked={rules.includeEnglishBlock} onChange={e => updateRule('includeEnglishBlock', e.target.checked)} /> Английский блок (Title / Author / Abstract / Keywords EN)</label>
+              {rules.includeEnglishBlock && (
+                <div style={{ marginLeft: 22, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label><input type="checkbox" checked={rules.requireTitleEn} onChange={e => updateRule('requireTitleEn', e.target.checked)} /> Title EN</label>
+                  <label><input type="checkbox" checked={rules.requireAuthorEn} onChange={e => updateRule('requireAuthorEn', e.target.checked)} /> Authors / Affiliation EN</label>
+                  <label><input type="checkbox" checked={rules.requireAbstractEn} onChange={e => updateRule('requireAbstractEn', e.target.checked)} /> Abstract</label>
+                  <label><input type="checkbox" checked={rules.requireKeywordsEn} onChange={e => updateRule('requireKeywordsEn', e.target.checked)} /> Keywords</label>
+                </div>
+              )}
+              <label><input type="checkbox" checked={rules.requireBody} onChange={e => updateRule('requireBody', e.target.checked)} /> Основная часть статьи</label>
+              <label><input type="checkbox" checked={rules.requireReferences} onChange={e => updateRule('requireReferences', e.target.checked)} /> Список литературы</label>
+            </div>
+
+            <h4>Служебные блоки из исходника (если обнаружены)</h4>
+            <div className="hint" style={{ marginBottom: 6 }}>
+              Эти блоки вырезаются из основного текста и включаются только при галочке. Если требования журнала их не упоминают — оставьте выключенными.
+            </div>
+            <div className="checkboxes" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <label><input type="checkbox" checked={rules.includeAuthorInfoRu} onChange={e => updateRule('includeAuthorInfoRu', e.target.checked)} /> Информация об авторе (RU, отдельный блок)</label>
+              <label><input type="checkbox" checked={rules.includeConflictRu} onChange={e => updateRule('includeConflictRu', e.target.checked)} /> Конфликт интересов (RU)</label>
+              <label><input type="checkbox" checked={rules.includeDeadlinesRu} onChange={e => updateRule('includeDeadlinesRu', e.target.checked)} /> Сроки утверждения (RU)</label>
+              <label><input type="checkbox" checked={rules.includeFundingRu} onChange={e => updateRule('includeFundingRu', e.target.checked)} /> Финансирование / Благодарности (RU)</label>
+              <label><input type="checkbox" checked={rules.includeAuthorInfoEn} onChange={e => updateRule('includeAuthorInfoEn', e.target.checked)} /> Information about the author (EN)</label>
+              <label><input type="checkbox" checked={rules.includeConflictEn} onChange={e => updateRule('includeConflictEn', e.target.checked)} /> Conflict of interests (EN)</label>
+              <label><input type="checkbox" checked={rules.includeDeadlinesEn} onChange={e => updateRule('includeDeadlinesEn', e.target.checked)} /> Approval deadlines (EN)</label>
+              <label><input type="checkbox" checked={rules.includeFundingEn} onChange={e => updateRule('includeFundingEn', e.target.checked)} /> Funding / Acknowledgements (EN)</label>
+            </div>
+
+            <h4>Типографика</h4>
             <div className="checkboxes" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <label><input type="checkbox" checked={rules.titleLowerCase} onChange={e => updateRule('titleLowerCase', e.target.checked)} /> Название статьи строчными буквами</label>
               <label><input type="checkbox" checked={rules.headingBoldCenter} onChange={e => updateRule('headingBoldCenter', e.target.checked)} /> Заголовки: полужирные, по центру</label>
               <label><input type="checkbox" checked={rules.pageNumbers} onChange={e => updateRule('pageNumbers', e.target.checked)} /> Нумерация страниц вверху по центру (кроме 1-й)</label>
-              <label><input type="checkbox" checked={rules.decimalComma} onChange={e => updateRule('decimalComma', e.target.checked)} /> Десятичная запятая (2,5 вместо 2.5)</label>
+              <label><input type="checkbox" checked={rules.decimalComma} onChange={e => updateRule('decimalComma', e.target.checked)} /> Десятичная запятая (2,5 вместо 2.5; даты/DOI/ссылки не затрагиваются)</label>
               <label><input type="checkbox" checked={rules.quotesRussian} onChange={e => updateRule('quotesRussian', e.target.checked)} /> Кавычки-ёлочки (« »)</label>
               <label><input type="checkbox" checked={rules.shortDash} onChange={e => updateRule('shortDash', e.target.checked)} /> Короткое тире (–)</label>
               <label><input type="checkbox" checked={rules.nbspAbbrev} onChange={e => updateRule('nbspAbbrev', e.target.checked)} /> Неразрывный пробел в сокращениях/инициалах</label>
               <label><input type="checkbox" checked={rules.autoTypography} onChange={e => updateRule('autoTypography', e.target.checked)} /> Применять типографику при предпросмотре/экспорте</label>
-              <label><input type="checkbox" checked={rules.includeEnglishBlock} onChange={e => updateRule('includeEnglishBlock', e.target.checked)} /> Включать английский блок (если найден)</label>
             </div>
 
             <div className="btn-row">
@@ -1878,7 +2246,7 @@ function App() {
             <div className="panel">
               <h3>Структура статьи</h3>
               <div className="hint">
-                Сноски сохранены отдельно (маркеры в тексте выглядят как <code>{'{{FN:1}}'}</code>).
+                Сноски сохранены отдельно (маркеры в тексте: <code>{'{{FN:1}}'}</code>). Служебные блоки из исходника вырезаны из основного текста и доступны ниже.
               </div>
 
               <div id="field-udc">
@@ -1981,6 +2349,63 @@ function App() {
                   ))}
                 </div>
               </div>
+
+              {hasExtraDetected && (
+                <>
+                  <h4>Служебные блоки из исходника</h4>
+                  <div className="hint" style={{ marginBottom: 6 }}>
+                    Они вырезаны из основного текста. Включаются/выключаются на шаге 2.
+                  </div>
+                  {doc.authorInfoRu && (
+                    <div>
+                      <label className="label">Информация об авторе (RU)</label>
+                      <textarea className="textarea" value={doc.authorInfoRu} onChange={e => updateExtraField('authorInfoRu', e.target.value)} />
+                    </div>
+                  )}
+                  {doc.conflictRu && (
+                    <div>
+                      <label className="label">Конфликт интересов (RU)</label>
+                      <textarea className="textarea" value={doc.conflictRu} onChange={e => updateExtraField('conflictRu', e.target.value)} />
+                    </div>
+                  )}
+                  {doc.deadlinesRu && (
+                    <div>
+                      <label className="label">Сроки утверждения (RU)</label>
+                      <textarea className="textarea" value={doc.deadlinesRu} onChange={e => updateExtraField('deadlinesRu', e.target.value)} />
+                    </div>
+                  )}
+                  {doc.fundingRu && (
+                    <div>
+                      <label className="label">Финансирование / Благодарности (RU)</label>
+                      <textarea className="textarea" value={doc.fundingRu} onChange={e => updateExtraField('fundingRu', e.target.value)} />
+                    </div>
+                  )}
+                  {doc.authorInfoEn && (
+                    <div>
+                      <label className="label">Information about the author (EN)</label>
+                      <textarea className="textarea" value={doc.authorInfoEn} onChange={e => updateExtraField('authorInfoEn', e.target.value)} />
+                    </div>
+                  )}
+                  {doc.conflictEn && (
+                    <div>
+                      <label className="label">Conflict of interests (EN)</label>
+                      <textarea className="textarea" value={doc.conflictEn} onChange={e => updateExtraField('conflictEn', e.target.value)} />
+                    </div>
+                  )}
+                  {doc.deadlinesEn && (
+                    <div>
+                      <label className="label">Approval deadlines (EN)</label>
+                      <textarea className="textarea" value={doc.deadlinesEn} onChange={e => updateExtraField('deadlinesEn', e.target.value)} />
+                    </div>
+                  )}
+                  {doc.fundingEn && (
+                    <div>
+                      <label className="label">Funding / Acknowledgements (EN)</label>
+                      <textarea className="textarea" value={doc.fundingEn} onChange={e => updateExtraField('fundingEn', e.target.value)} />
+                    </div>
+                  )}
+                </>
+              )}
             </div>
 
             <div className="panel">
